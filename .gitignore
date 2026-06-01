@@ -1,0 +1,15 @@
+# build artifacts
+bin
+
+# IDE and editor files
+.vscode
+.idea
+
+*.log
+*.tmp
+
+# env files
+.env
+.env.*
+
+!.env.example

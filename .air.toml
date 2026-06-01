@@ -1,0 +1,11 @@
+root = "."
+test_dir = ""
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/main ./cmd/app/main.go"
+  bin = "./tmp/main"
+  include_ext = ["go", "tpl", "tmpl", "html", "yaml", "yml", "env"]
+  exclude_dir = ["assets", "tmp", "vendor", "migrations"]
+  clear_on_rebuild = true
+  
