@@ -9,7 +9,7 @@ import (
 
 type ctxKey struct{}
 
-func NewLogger(cfg config.LogConfig) *slog.Logger {
+func NewLogger(cfg config.Log) *slog.Logger {
 	var handler slog.Handler
 	switch cfg.Format {
 	case "json":

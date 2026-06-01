@@ -14,6 +14,8 @@ import (
 	"todo-service/internal/config"
 	handler "todo-service/internal/handler"
 	"todo-service/internal/logger"
+	"todo-service/internal/repository/postgres"
+	"todo-service/internal/service"
 )
 
 type App struct {
@@ -21,6 +23,7 @@ type App struct {
 }
 
 func New(cfg *config.Config, log *slog.Logger) *App {
+
 	return &App{
 		cfg: cfg,
 	}
@@ -28,9 +31,19 @@ func New(cfg *config.Config, log *slog.Logger) *App {
 
 func (a *App) Run() error {
 	config := config.Load()
-	log := logger.NewLogger(config.LogConfig)
+	log := logger.NewLogger(config.Log)
 
-	appHandler := handler.New()
+	db, err := postgres.New(&config.Postgres)
+	if err != nil {
+		return fmt.Errorf("failed to connect to Postgres: %w", err)
+	}
+	defer db.Close()
+
+	checkers := map[string]service.Pinger{
+		"postgres": db,
+	}
+
+	appHandler := handler.New(checkers)
 	mux := http.NewServeMux()
 
 	apiMux := http.NewServeMux()
@@ -40,7 +53,7 @@ func (a *App) Run() error {
 
 	handler_ := handler.LoggingMiddleware(log)(mux)
 
-	httpConf := config.HTTPConfig
+	httpConf := config.HTTP
 
 	srv := &http.Server{
 		Addr:         ":" + httpConf.Port,

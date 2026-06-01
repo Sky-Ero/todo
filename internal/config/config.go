@@ -2,76 +2,83 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"time"
 )
 
 type Config struct {
-	HTTPConfig     HTTPConfig
-	DBConfig       DBConfig
-	MongoConfig    MongoConfig
-	RedisConfig    RedisConfig
-	RabbitMQConfig RabbitMQConfig
+	HTTP     HTTP
+	Postgres Postgres
+	Mongo    Mongo
+	Redis    Redis
+	RabbitMQ RabbitMQ
 
-	AuthConfig AuthConfig
-	LogConfig  LogConfig
+	Auth Auth
+	Log  Log
 }
 
-type HTTPConfig struct {
+type HTTP struct {
 	Port         string
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
 	IdleTimeout  time.Duration
 }
 
-type DBConfig struct {
-	DSN string
+type Postgres struct {
+	DSN             string
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
 }
 
-type MongoConfig struct {
+type Mongo struct {
 	URI string
 }
 
-type RedisConfig struct {
+type Redis struct {
 	Addr string
 }
 
-type RabbitMQConfig struct {
+type RabbitMQ struct {
 	URL string
 }
 
-type AuthConfig struct {
+type Auth struct {
 	JWTSecret string
 }
 
-type LogConfig struct {
+type Log struct {
 	Level  string
 	Format string
 }
 
 func Load() *Config {
 	return &Config{
-		HTTPConfig: HTTPConfig{
+		HTTP: HTTP{
 			Port:         getEnv("HTTP_PORT", "8080"),
 			ReadTimeout:  getEnvDuration("HTTP_READ_TIMEOUT", 5*time.Second),
 			WriteTimeout: getEnvDuration("HTTP_WRITE_TIMEOUT", 10*time.Second),
 			IdleTimeout:  getEnvDuration("HTTP_IDLE_TIMEOUT", 15*time.Second),
 		},
-		DBConfig: DBConfig{
-			DSN: getEnv("DB_DSN", "postgres://postgres:postgres_password@localhost:5432/todo_db?sslmode=disable"),
+		Postgres: Postgres{
+			DSN:             getEnv("POSTGRES_DSN", "postgres://postgres:password@localhost:5432/todo_db?sslmode=disable"),
+			MaxOpenConns:    getEnvInt("POSTGRES_MAX_OPEN_CONNS", 25),
+			MaxIdleConns:    getEnvInt("POSTGRES_MAX_IDLE_CONNS", 25),
+			ConnMaxLifetime: getEnvDuration("POSTGRES_CONN_MAX_LIFETIME", 5*time.Minute),
 		},
-		MongoConfig: MongoConfig{
+		Mongo: Mongo{
 			URI: getEnv("MONGO_URI", "mongodb://localhost:27017"),
 		},
-		RedisConfig: RedisConfig{
+		Redis: Redis{
 			Addr: getEnv("REDIS_ADDR", "localhost:6379"),
 		},
-		RabbitMQConfig: RabbitMQConfig{
+		RabbitMQ: RabbitMQ{
 			URL: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
 		},
-		AuthConfig: AuthConfig{
+		Auth: Auth{
 			JWTSecret: getEnv("JWT_SECRET", "super_secret_key_change_me"),
 		},
-		LogConfig: LogConfig{
+		Log: Log{
 			Level:  getEnv("LOG_LEVEL", "info"),
 			Format: getEnv("LOG_FORMAT", "json"),
 		},
@@ -81,6 +88,15 @@ func Load() *Config {
 func getEnv(key, defaultValue string) string {
 	if value, exists := os.LookupEnv(key); exists {
 		return value
+	}
+	return defaultValue
+}
+
+func getEnvInt(key string, defaultValue int) int {
+	if value, exists := os.LookupEnv(key); exists {
+		if intValue, err := strconv.Atoi(value); err == nil {
+			return intValue
+		}
 	}
 	return defaultValue
 }
