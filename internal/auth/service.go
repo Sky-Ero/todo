@@ -18,11 +18,16 @@ type TokenSigner interface {
 	SignAccess(userID int64) (string, error)
 }
 
-type Service interface {
-	RegisterUser(ctx context.Context, params RegisterParams) (*User, error)
-	AuthenticateUser(ctx context.Context, email, password string) (TokenPair, error)
-	Refresh(ctx context.Context, oldToken string) (TokenPair, error)
-	Logout(ctx context.Context, userID int64) error
+type CredRepository interface {
+	CreateUser(ctx context.Context, user *User) error
+	GetUserByEmail(ctx context.Context, email string) (*User, error)
+}
+
+type TokenRepository interface {
+	SaveRefreshToken(ctx context.Context, userID int64, token string, expiresAt time.Time) error
+	GetRefreshTokenOwner(ctx context.Context, token string) (int64, time.Time, error)
+	DeleteRefreshToken(ctx context.Context, token string) error
+	DeleteRefreshTokensByUserID(ctx context.Context, userID int64) error
 }
 
 type service struct {
@@ -32,7 +37,7 @@ type service struct {
 	signer    TokenSigner
 }
 
-func NewService(userRepo CredRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner) Service {
+func NewService(userRepo CredRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner) *service {
 	return &service{userRepo: userRepo, tokenRepo: tokenRepo, hasher: hasher, signer: signer}
 }
 
