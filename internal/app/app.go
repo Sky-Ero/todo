@@ -11,11 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"todo-service/internal/auth"
 	"todo-service/internal/platform/config"
 	"todo-service/internal/platform/httpx"
+	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/service"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type App struct {
@@ -39,34 +43,59 @@ func (a *App) Run() error {
 	}
 	defer db.Close()
 
+	userRepository := auth.NewCredRepository(db.Pool())
+	tokenRepository := auth.NewTokenRepository(db.Pool())
+
+	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
+	tokenSigner := jwt.NewHS256Signer(config.Auth.JWTSecret, config.Auth.JWTExpiration)
+
+	authService := auth.NewService(
+		userRepository,
+		tokenRepository,
+		hasher,
+		tokenSigner,
+	)
+
 	checkers := map[string]service.Pinger{
 		"postgres": db,
 	}
+	readyHandler := httpx.New(checkers)
+	authHandler := auth.NewHandler(authService)
 
-	appHandler := handler.New(checkers)
-	mux := http.NewServeMux()
+	r := chi.NewRouter()
 
-	apiMux := http.NewServeMux()
-	apiMux.HandleFunc("/healthz", appHandler.Healthz)
-	apiMux.HandleFunc("/readyz", appHandler.Readyz)
-	mux.Handle("/api/", http.StripPrefix("/api", apiMux))
+	r.Use(httpx.Logging(log))
 
-	handler_ := handler.LoggingMiddleware(log)(mux)
+	r.Get("/healthz", readyHandler.Healthz)
+	r.Get("/readyz", readyHandler.Readyz)
 
-	httpConf := config.HTTP
+	r.Route("/api", func(r chi.Router) {
+
+		r.Post("/register", authHandler.Register)
+		r.Post("/login", authHandler.Login)
+		r.Post("/refresh", authHandler.Refresh)
+
+		r.Group(func(r chi.Router) {
+			r.Use(auth.Middleware(tokenSigner))
+
+			r.Post("/logout", authHandler.Logout)
+			// r.Get("/tasks", taskHandler.GetTasks)
+			// r.Post("/tasks", taskHandler.CreateTask)
+		})
+	})
 
 	srv := &http.Server{
-		Addr:         ":" + httpConf.Port,
-		Handler:      handler_,
-		ReadTimeout:  httpConf.ReadTimeout,
-		WriteTimeout: httpConf.WriteTimeout,
-		IdleTimeout:  httpConf.IdleTimeout,
+		Addr:         ":" + config.HTTP.Port,
+		Handler:      r,
+		ReadTimeout:  config.HTTP.ReadTimeout,
+		WriteTimeout: config.HTTP.WriteTimeout,
+		IdleTimeout:  config.HTTP.IdleTimeout,
 	}
 
 	serverErrors := make(chan error, 1)
 
 	go func() {
-		log.Info("starting HTTP server", slog.String("port", httpConf.Port))
+		log.Info("starting HTTP server", slog.String("port", config.HTTP.Port))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErrors <- fmt.Errorf("listen and serve: %w", err)
 		}
