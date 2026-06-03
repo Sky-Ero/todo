@@ -4,8 +4,8 @@ rebuild:
 	docker compose up -d --build
 down:
 	docker compose down
-# migrate:
-# 	docker compose exec app go run cmd/migrate/main.go
+migrate:
+	docker compose up migrate --build 
 logs:
 	docker compose logs -f
 

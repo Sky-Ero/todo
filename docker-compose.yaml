@@ -53,7 +53,19 @@ services:
       - mongodb
       - redis
       - rabbitmq
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrate
+    container_name: todo_migrate
+    env_file:
+      - .env.local
+    depends_on:
+      - postgres
 
+    profiles:
+      - migrate
 volumes:
   pgdata:
   mongodata:
