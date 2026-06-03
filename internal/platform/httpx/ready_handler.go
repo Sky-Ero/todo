@@ -1,8 +1,8 @@
-package handler
+package httpx
 
 import (
 	"net/http"
-	"todo-service/internal/service"
+	"todo-service/internal/platform/service"
 )
 
 type Handler struct {

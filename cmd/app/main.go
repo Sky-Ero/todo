@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"todo-service/internal/app"
-	"todo-service/internal/config"
+	"todo-service/internal/platform/config"
 )
 
 func main() {

@@ -44,7 +44,8 @@ type RabbitMQ struct {
 }
 
 type Auth struct {
-	JWTSecret string
+	JWTSecret     string
+	JWTExpiration time.Duration
 }
 
 type Log struct {
@@ -76,7 +77,8 @@ func Load() *Config {
 			URL: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
 		},
 		Auth: Auth{
-			JWTSecret: getEnv("JWT_SECRET", "super_secret_key_change_me"),
+			JWTSecret:     getEnv("JWT_SECRET", "super_secret_key_change_me"),
+			JWTExpiration: getEnvDuration("JWT_EXPIRATION", 3600*time.Second),
 		},
 		Log: Log{
 			Level:  getEnv("LOG_LEVEL", "info"),

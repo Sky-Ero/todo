@@ -2,7 +2,8 @@ package postgres
 
 import (
 	"context"
-	"todo-service/internal/config"
+	"time"
+	"todo-service/internal/platform/config"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -22,7 +23,11 @@ func New(config *config.Postgres) (*Postgres, error) {
 	pgxConfig.MinConns = int32(config.MaxIdleConns)
 	pgxConfig.MaxConnLifetime = config.ConnMaxLifetime
 
-	pool, err := pgxpool.NewWithConfig(context.Background(), pgxConfig)
+	// Just in case the database is not available, we don't want to wait indefinitely
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.NewWithConfig(ctx, pgxConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -35,5 +40,12 @@ func (p *Postgres) Close() {
 }
 
 func (p *Postgres) Ping() error {
-	return p.pool.Ping(context.Background())
+	// Same waiting logic as in New
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return p.pool.Ping(ctx)
+}
+
+func (p *Postgres) Pool() *pgxpool.Pool {
+	return p.pool
 }

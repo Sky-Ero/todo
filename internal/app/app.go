@@ -11,11 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"todo-service/internal/config"
-	handler "todo-service/internal/handler"
-	"todo-service/internal/logger"
-	"todo-service/internal/repository/postgres"
-	"todo-service/internal/service"
+	"todo-service/internal/platform/config"
+	"todo-service/internal/platform/httpx"
+	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/repository/postgres"
+	"todo-service/internal/platform/service"
 )
 
 type App struct {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
-	"todo-service/internal/config"
+	"todo-service/internal/platform/config"
 )
 
 type ctxKey struct{}
