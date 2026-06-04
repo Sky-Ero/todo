@@ -130,7 +130,6 @@ func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, erro
 		return TokenPair{}, fmt.Errorf("saving new refresh token: %w", err)
 	}
 
-	// 4. Генерируем новый Access Token
 	accessToken, err := s.signer.SignAccess(userID)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("signing new access token: %w", err)

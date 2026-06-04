@@ -27,7 +27,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid request body"})
 		return
 	}
 
@@ -37,17 +37,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Password: req.Password,
 	})
 	if err != nil {
-		if errors.Is(err, ErrInvalidName) || errors.Is(err, ErrInvalidEmail) {
-			http.Error(w, "validation error", http.StatusBadRequest)
-			httpx.SetErr(r.Context(), err)
-			return
-		}
-		if errors.Is(err, ErrEmailExists) {
-			http.Error(w, "email already exists", http.StatusConflict)
-			httpx.SetErr(r.Context(), err)
-			return
-		}
-		http.Error(w, "registration failed", http.StatusInternalServerError)
+		h.writeError(w, r, err)
 		httpx.SetErr(r.Context(), err)
 		return
 	}
@@ -72,15 +62,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	log := logger.FromContext(r.Context())
 	log.Info(fmt.Sprintf("login attempt for email: %s", req.Email))
 	if err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		httpx.SetErr(r.Context(), err)
+		h.writeError(w, r, err)
 		return
 	}
 
 	tokenPair, err := h.service.AuthenticateUser(r.Context(), req.Email, req.Password)
 	if err != nil {
-		http.Error(w, "authentication failed", http.StatusUnauthorized)
-		httpx.SetErr(r.Context(), err)
+		h.writeError(w, r, err)
 		return
 	}
 
@@ -104,18 +92,14 @@ type refreshResponse struct {
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	var req refreshRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
-	log := logger.FromContext(r.Context())
 	if err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		httpx.SetErr(r.Context(), err)
+		h.writeError(w, r, err)
 		return
 	}
 
-	log.Info(fmt.Sprintf("refreshing token: %s", req.RefreshToken))
 	tokenPair, err := h.service.Refresh(r.Context(), req.RefreshToken)
 	if err != nil {
-		http.Error(w, "token refresh failed", http.StatusUnauthorized)
-		httpx.SetErr(r.Context(), err)
+		h.writeError(w, r, err)
 		return
 	}
 
@@ -128,19 +112,45 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	// From access token, get user ID
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
-		http.Error(w, "user ID not found in context", http.StatusInternalServerError)
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
 		return
 	}
 
 	err := h.service.Logout(r.Context(), userID)
 	if err != nil {
-		http.Error(w, "logout failed", http.StatusInternalServerError)
-		httpx.SetErr(r.Context(), err)
+		h.writeError(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
+
+	w.Header().Set("Content-Type", "application/json")
+
+	var he httpx.Error
+
+	switch {
+	case errors.As(err, &he):
+	case errors.Is(err, ErrInvalidName), errors.Is(err, ErrInvalidEmail):
+		he = httpx.Error{Status: http.StatusBadRequest, Msg: "validation error"}
+	case errors.Is(err, ErrEmailExists):
+		he = httpx.Error{Status: http.StatusConflict, Msg: "email already exists"}
+	case errors.Is(err, ErrInvalidCredentials):
+		he = httpx.Error{Status: http.StatusUnauthorized, Msg: "invalid email or password"}
+	case errors.Is(err, ErrSessionNotFound):
+		he = httpx.Error{Status: http.StatusUnauthorized, Msg: "session not found"}
+	case errors.Is(err, ErrSessionExpired):
+		he = httpx.Error{Status: http.StatusUnauthorized, Msg: "session expired"}
+	default:
+		he = httpx.Error{Status: http.StatusInternalServerError, Msg: "internal server error"}
+	}
+
+	w.WriteHeader(he.Status)
+	json.NewEncoder(w).Encode(map[string]string{"error": he.Msg})
+
+	httpx.SetErr(r.Context(), err)
 }
