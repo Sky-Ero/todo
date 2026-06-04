@@ -1,0 +1,142 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type repository struct {
+	db *pgxpool.Pool
+}
+
+func NewRepository(db *pgxpool.Pool) *repository {
+	return &repository{db: db}
+}
+
+func (r *repository) GetTaskByID(ctx context.Context, id int64) (Task, error) {
+	query := `SELECT id, user_id, title, description, status, deadline, created_at, updated_at FROM tasks WHERE id = $1`
+	rows, err := r.db.Query(ctx, query, id)
+	if err != nil {
+		return Task{}, err
+	}
+	defer rows.Close()
+
+	task, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[Task])
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Task{}, ErrTaskNotFound
+		}
+		return Task{}, err
+	}
+	return task, nil
+}
+
+func (r *repository) ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error) {
+	where := []string{"user_id = $1"}
+	args := []any{f.UserID}
+	n := 2
+	if f.Status != nil {
+		where = append(where, fmt.Sprintf("status = $%d", n))
+		args = append(args, *f.Status)
+		n++
+	}
+	if f.Search != "" {
+		where = append(where, fmt.Sprintf("title ILIKE $%d", n))
+		args = append(args, "%"+f.Search+"%")
+		n++
+	}
+	whereClause := strings.Join(where, " AND ")
+
+	var total int
+	if err := r.db.QueryRow(ctx,
+		"SELECT count(*) FROM tasks WHERE "+whereClause, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	listQuery := fmt.Sprintf(
+		`SELECT id, user_id, title, description, status, deadline, created_at, updated_at
+         FROM tasks WHERE %s ORDER BY created_at DESC LIMIT $%d OFFSET $%d`,
+		whereClause, n, n+1)
+	args = append(args, p.Limit, p.Offset)
+
+	rows, err := r.db.Query(ctx, listQuery, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	tasks, err := pgx.CollectRows(rows, pgx.RowToStructByName[Task])
+	if err != nil {
+		return nil, 0, err
+	}
+	return tasks, total, nil
+}
+
+func (r *repository) CreateTask(ctx context.Context, task Task) (Task, error) {
+	query := `
+		INSERT INTO tasks (user_id, title, description, status, deadline, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id
+	`
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		task.UserID,
+		task.Title,
+		task.Description,
+		task.Status,
+		task.Deadline,
+		task.CreatedAt,
+		task.UpdatedAt,
+	).Scan(&task.ID)
+
+	if err != nil {
+		return Task{}, err
+	}
+	return task, nil
+}
+
+func (r *repository) UpdateTask(ctx context.Context, task Task) (Task, error) {
+	query := `
+		UPDATE tasks
+		SET title = $1, description = $2, status = $3, deadline = $4, updated_at = $5
+		WHERE id = $6 AND user_id = $7
+	`
+	cmdTag, err := r.db.Exec(
+		ctx,
+		query,
+		task.Title,
+		task.Description,
+		task.Status,
+		task.Deadline,
+		task.UpdatedAt,
+		task.ID,
+		task.UserID,
+	)
+
+	if err != nil {
+		return Task{}, err
+	}
+
+	if cmdTag.RowsAffected() == 0 {
+		return Task{}, ErrTaskNotFound
+	}
+
+	return task, nil
+}
+
+func (r *repository) DeleteTask(ctx context.Context, id int64) error {
+	cmdTag, err := r.db.Exec(ctx, "DELETE FROM tasks WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if cmdTag.RowsAffected() == 0 {
+		return ErrTaskNotFound
+	}
+	return nil
+}

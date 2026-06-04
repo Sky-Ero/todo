@@ -18,6 +18,7 @@ import (
 	"todo-service/internal/platform/logger"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/service"
+	"todo-service/internal/tasks"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -56,6 +57,10 @@ func (a *App) Run() error {
 		tokenSigner,
 	)
 
+	taskRepository := tasks.NewRepository(db.Pool())
+	taskService := tasks.NewService(taskRepository, time.Now)
+	taskHandler := tasks.NewHandler(taskService)
+
 	checkers := map[string]service.Pinger{
 		"postgres": db,
 	}
@@ -79,8 +84,10 @@ func (a *App) Run() error {
 			r.Use(auth.Middleware(tokenSigner))
 
 			r.Post("/logout", authHandler.Logout)
-			// r.Get("/tasks", taskHandler.GetTasks)
-			// r.Post("/tasks", taskHandler.CreateTask)
+			r.Get("/tasks", taskHandler.ListTasks)
+			r.Post("/tasks", taskHandler.CreateTask)
+			r.Patch("/tasks/{id}", taskHandler.UpdateTask)
+			r.Delete("/tasks/{id}", taskHandler.DeleteTask)
 		})
 	})
 
