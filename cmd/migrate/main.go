@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"log"
+	"os"
 	"todo-service/internal/platform/config"
 	"todo-service/migrations"
 
@@ -25,6 +26,16 @@ func main() {
 
 	if err := goose.SetDialect("postgres"); err != nil {
 		log.Fatalf("Could not set goose dialect: %v", err)
+	}
+
+	migrationDirection := os.Getenv("MIGRATE_DIRECTION")
+	if migrationDirection == "down" {
+		log.Println("Rolling back database migrations...")
+		if err := goose.Down(db, "."); err != nil {
+			log.Fatalf("Error rolling back migrations: %v", err)
+		}
+		log.Println("Migrations rolled back successfully!")
+		return
 	}
 
 	log.Println("Running database migrations...")

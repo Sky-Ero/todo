@@ -5,7 +5,10 @@ rebuild:
 down:
 	docker compose down
 migrate:
-	docker compose up migrate --build 
+	export MIGRATE_DIRECTION=up && docker compose up migrate --build 
+migrate-down:
+	export MIGRATE_DIRECTION=down && docker compose up migrate --build
+
 logs:
 	docker compose logs -f
 
