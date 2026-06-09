@@ -15,15 +15,15 @@ type pgRepo struct {
 	db *pgxpool.Pool
 }
 
-func NewCredRepository(db *pgxpool.Pool) CredRepository {
+func NewCredRepository(db *pgxpool.Pool) *pgRepo {
 	return &pgRepo{db: db}
 }
 
-func NewTokenRepository(db *pgxpool.Pool) TokenRepository {
+func NewTokenRepository(db *pgxpool.Pool) *pgRepo {
 	return &pgRepo{db: db}
 }
 
-func (r *pgRepo) CreateUser(ctx context.Context, user *User) error {
+func (r *pgRepo) Create(ctx context.Context, user *User) error {
 
 	query := `INSERT INTO credentials (email, name, password_hash, created_at)
 		VALUES ($1, $2, $3, $4)
@@ -50,7 +50,7 @@ func (r *pgRepo) CreateUser(ctx context.Context, user *User) error {
 	return tx.Commit(ctx)
 }
 
-func (r *pgRepo) GetUserByEmail(ctx context.Context, email string) (*User, error) {
+func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 
 	query := `SELECT id, email, name, password_hash, created_at
 		FROM credentials
@@ -71,7 +71,7 @@ func (r *pgRepo) GetUserByEmail(ctx context.Context, email string) (*User, error
 	return &user, err
 }
 
-func (r *pgRepo) SaveRefreshToken(ctx context.Context, userID int64, token string, expiresAt time.Time) error {
+func (r *pgRepo) Save(ctx context.Context, userID int64, token string, expiresAt time.Time) error {
 	query := `INSERT INTO refresh_tokens (user_id, token, expires_at)
 		VALUES ($1, $2, $3)`
 
@@ -79,7 +79,7 @@ func (r *pgRepo) SaveRefreshToken(ctx context.Context, userID int64, token strin
 	return err
 }
 
-func (r *pgRepo) GetRefreshTokenOwner(ctx context.Context, token string) (int64, time.Time, error) {
+func (r *pgRepo) GetOwner(ctx context.Context, token string) (int64, time.Time, error) {
 	var userID int64
 	var expiresAt time.Time
 
@@ -99,12 +99,12 @@ func (r *pgRepo) GetRefreshTokenOwner(ctx context.Context, token string) (int64,
 	return userID, expiresAt, nil
 }
 
-func (r *pgRepo) DeleteRefreshToken(ctx context.Context, token string) error {
+func (r *pgRepo) Delete(ctx context.Context, token string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE token = $1`, token)
 	return err
 }
 
-func (r *pgRepo) DeleteRefreshTokensByUserID(ctx context.Context, userID int64) error {
+func (r *pgRepo) DeleteByUserID(ctx context.Context, userID int64) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
 	return err
 }

@@ -18,26 +18,26 @@ type TokenSigner interface {
 	SignAccess(userID int64) (string, error)
 }
 
-type CredRepository interface {
-	CreateUser(ctx context.Context, user *User) error
-	GetUserByEmail(ctx context.Context, email string) (*User, error)
+type CredentialRepository interface {
+	Create(ctx context.Context, user *User) error
+	GetByEmail(ctx context.Context, email string) (*User, error)
 }
 
 type TokenRepository interface {
-	SaveRefreshToken(ctx context.Context, userID int64, token string, expiresAt time.Time) error
-	GetRefreshTokenOwner(ctx context.Context, token string) (int64, time.Time, error)
-	DeleteRefreshToken(ctx context.Context, token string) error
-	DeleteRefreshTokensByUserID(ctx context.Context, userID int64) error
+	Save(ctx context.Context, userID int64, token string, expiresAt time.Time) error
+	GetOwner(ctx context.Context, token string) (int64, time.Time, error)
+	Delete(ctx context.Context, token string) error
+	DeleteByUserID(ctx context.Context, userID int64) error
 }
 
 type service struct {
-	userRepo  CredRepository
+	userRepo  CredentialRepository
 	tokenRepo TokenRepository
 	hasher    Hasher
 	signer    TokenSigner
 }
 
-func NewService(userRepo CredRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner) *service {
+func NewService(userRepo CredentialRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner) *service {
 	return &service{userRepo: userRepo, tokenRepo: tokenRepo, hasher: hasher, signer: signer}
 }
 
@@ -57,7 +57,7 @@ func (s *service) RegisterUser(ctx context.Context, params RegisterParams) (*Use
 	if err != nil {
 		return nil, fmt.Errorf("creating user: %w", err)
 	}
-	err = s.userRepo.CreateUser(ctx, user)
+	err = s.userRepo.Create(ctx, user)
 	if err != nil {
 		return nil, fmt.Errorf("creating user: %w", err)
 	}
@@ -75,8 +75,8 @@ type TokenPair struct {
 	RefreshToken string
 }
 
-func (s *service) AuthenticateUser(ctx context.Context, email, password string) (TokenPair, error) {
-	user, err := s.userRepo.GetUserByEmail(ctx, email)
+func (s *service) Authenticate(ctx context.Context, email, password string) (TokenPair, error) {
+	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			return TokenPair{}, ErrInvalidCredentials
@@ -90,7 +90,7 @@ func (s *service) AuthenticateUser(ctx context.Context, email, password string) 
 	}
 
 	expiresAt := time.Now().Add(30 * 24 * time.Hour)
-	if err := s.tokenRepo.SaveRefreshToken(ctx, user.ID, refreshToken, expiresAt); err != nil {
+	if err := s.tokenRepo.Save(ctx, user.ID, refreshToken, expiresAt); err != nil {
 		return TokenPair{}, err
 	}
 
@@ -106,17 +106,17 @@ func (s *service) AuthenticateUser(ctx context.Context, email, password string) 
 }
 
 func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, error) {
-	userID, expiresAt, err := s.tokenRepo.GetRefreshTokenOwner(ctx, oldToken)
+	userID, expiresAt, err := s.tokenRepo.GetOwner(ctx, oldToken)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("getting refresh token owner: %w", err)
 	}
 
 	if time.Now().After(expiresAt) {
-		_ = s.tokenRepo.DeleteRefreshToken(ctx, oldToken)
+		_ = s.tokenRepo.Delete(ctx, oldToken)
 		return TokenPair{}, ErrSessionExpired
 	}
 
-	if err := s.tokenRepo.DeleteRefreshToken(ctx, oldToken); err != nil {
+	if err := s.tokenRepo.Delete(ctx, oldToken); err != nil {
 		return TokenPair{}, fmt.Errorf("deleting old refresh token: %w", err)
 	}
 
@@ -126,7 +126,7 @@ func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, erro
 	}
 
 	newExpiresAt := time.Now().Add(30 * 24 * time.Hour)
-	if err := s.tokenRepo.SaveRefreshToken(ctx, userID, newToken, newExpiresAt); err != nil {
+	if err := s.tokenRepo.Save(ctx, userID, newToken, newExpiresAt); err != nil {
 		return TokenPair{}, fmt.Errorf("saving new refresh token: %w", err)
 	}
 
@@ -143,7 +143,7 @@ func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, erro
 
 func (s *service) Logout(ctx context.Context, userID int64) error {
 	// TODO: add session management to allow invalidating specific sessions instead of all
-	return s.tokenRepo.DeleteRefreshTokensByUserID(ctx, userID)
+	return s.tokenRepo.DeleteByUserID(ctx, userID)
 }
 
 func generateRandomString(length int) (string, error) {

@@ -66,7 +66,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenPair, err := h.service.AuthenticateUser(r.Context(), req.Email, req.Password)
+	tokenPair, err := h.service.Authenticate(r.Context(), req.Email, req.Password)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
