@@ -2,9 +2,13 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
+	"time"
 	"todo-service/internal/platform/config"
+
+	"github.com/lmittmann/tint"
 )
 
 type ctxKey struct{}
@@ -15,7 +19,10 @@ func NewLogger(cfg config.Log) *slog.Logger {
 	case "json":
 		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.Level)})
 	case "text":
-		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.Level)})
+		handler = tint.NewHandler(os.Stdout, &tint.Options{
+			Level:      parseLogLevel(cfg.Level),
+			TimeFormat: time.TimeOnly,
+		})
 	default:
 		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.Level)})
 	}
@@ -33,9 +40,26 @@ func FromContext(ctx context.Context) *slog.Logger {
 	return slog.Default()
 }
 
+func Debug(ctx context.Context, msg string, args ...any) {
+	FromContext(ctx).Debug(msg, args...)
+}
+
+func Info(ctx context.Context, msg string, args ...any) {
+	FromContext(ctx).Info(msg, args...)
+}
+
+func Warn(ctx context.Context, msg string, args ...any) {
+	FromContext(ctx).Warn(msg, args...)
+}
+
+func Error(ctx context.Context, msg string, args ...any) {
+	FromContext(ctx).Error(msg, args...)
+}
+
 func parseLogLevel(level string) slog.Level {
 	switch level {
 	case "debug":
+		fmt.Println("log level: debug")
 		return slog.LevelDebug
 	case "info":
 		return slog.LevelInfo
