@@ -28,6 +28,10 @@ func (s TaskStatus) isValid() bool {
 	return false
 }
 
+func (s TaskStatus) String() string {
+	return string(s)
+}
+
 // We are doing anemic model here just because we don't have any complex business logic related to tasks yet.
 type Task struct {
 	ID          int64      `db:"id"`

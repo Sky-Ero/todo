@@ -16,6 +16,7 @@ import (
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/service"
@@ -55,6 +56,8 @@ func (a *App) Run() error {
 		mongoClient.Close(mongoCtx)
 	}()
 
+	redisClient := redis.NewRedisClient(&config.Redis)
+	defer redisClient.Close()
 	userRepository := auth.NewCredRepository(db.Pool())
 	tokenRepository := auth.NewTokenRepository(db.Pool())
 
@@ -69,7 +72,8 @@ func (a *App) Run() error {
 	)
 
 	taskRepository := tasks.NewRepository(db.Pool())
-	taskService := tasks.NewService(taskRepository, time.Now)
+	cachedTaskRepository := tasks.NewCachedRepository(taskRepository, redisClient.RDB(), config.Cache.TTL)
+	taskService := tasks.NewService(cachedTaskRepository, time.Now)
 
 	noteRepository := tasks.NewNoteRepository(mongoClient.Database(config.Mongo.NotesDB))
 	noteService := tasks.NewNoteService(noteRepository, time.Now)
@@ -80,6 +84,7 @@ func (a *App) Run() error {
 	checkers := map[string]service.Pinger{
 		"postgres": db,
 		"mongodb":  mongoClient,
+		"redis":    redisClient,
 	}
 	readyHandler := httpx.New(checkers)
 	authHandler := auth.NewHandler(authService)

@@ -2,7 +2,7 @@ package tasks
 
 import (
 	"context"
-	"log/slog"
+	"todo-service/internal/platform/logger"
 )
 
 type TaskService interface {
@@ -102,7 +102,7 @@ func (u *UseCase) DeleteTask(ctx context.Context, id, userID int64) error {
 
 	err = u.noteService.DeleteByTaskID(ctx, id)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to delete notes for task", "task_id", id, "error", err)
+		logger.Error(ctx, "failed to delete notes for task", "task_id", id, "error", err)
 		return err
 	}
 

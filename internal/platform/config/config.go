@@ -11,6 +11,7 @@ type Config struct {
 	Postgres Postgres
 	Mongo    Mongo
 	Redis    Redis
+	Cache    Cache
 	RabbitMQ RabbitMQ
 
 	Auth Auth
@@ -37,7 +38,13 @@ type Mongo struct {
 }
 
 type Redis struct {
-	Addr string
+	Addr     string
+	Password string
+	DB       int
+}
+
+type Cache struct {
+	TTL time.Duration
 }
 
 type RabbitMQ struct {
@@ -73,7 +80,12 @@ func Load() *Config {
 			NotesDB: getEnv("MONGO_NOTES_DB", "notes"),
 		},
 		Redis: Redis{
-			Addr: getEnv("REDIS_ADDR", "localhost:6379"),
+			Addr:     getEnv("REDIS_ADDR", "todo_redis:6379"),
+			Password: getEnv("REDIS_PASSWORD", ""),
+			DB:       getEnvInt("REDIS_DB", 0),
+		},
+		Cache: Cache{
+			TTL: getEnvDuration("CACHE_TTL", 5*time.Minute),
 		},
 		RabbitMQ: RabbitMQ{
 			URL: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
