@@ -32,7 +32,8 @@ type Postgres struct {
 }
 
 type Mongo struct {
-	URI string
+	URI     string
+	NotesDB string
 }
 
 type Redis struct {
@@ -68,7 +69,8 @@ func Load() *Config {
 			ConnMaxLifetime: getEnvDuration("POSTGRES_CONN_MAX_LIFETIME", 5*time.Minute),
 		},
 		Mongo: Mongo{
-			URI: getEnv("MONGO_URI", "mongodb://localhost:27017"),
+			URI:     getEnv("MONGO_URI", "mongodb://localhost:27017"),
+			NotesDB: getEnv("MONGO_NOTES_DB", "notes"),
 		},
 		Redis: Redis{
 			Addr: getEnv("REDIS_ADDR", "localhost:6379"),

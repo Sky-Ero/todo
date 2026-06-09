@@ -6,11 +6,11 @@ import (
 )
 
 type TaskRepository interface {
-	CreateTask(ctx context.Context, task Task) (Task, error)
-	ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error)
-	GetTaskByID(ctx context.Context, id int64) (Task, error)
-	UpdateTask(ctx context.Context, task Task) (Task, error)
-	DeleteTask(ctx context.Context, id int64) error
+	Create(ctx context.Context, task Task) (Task, error)
+	List(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error)
+	GetByID(ctx context.Context, id int64) (Task, error)
+	Update(ctx context.Context, task Task) (Task, error)
+	Delete(ctx context.Context, id int64) error
 }
 
 type taskService struct {
@@ -22,6 +22,14 @@ func NewService(repo TaskRepository, clock func() time.Time) *taskService {
 	return &taskService{repo: repo, clock: clock}
 }
 
+func (s *taskService) GetByID(ctx context.Context, id int64) (Task, error) {
+	return s.repo.GetByID(ctx, id)
+}
+
+func (s *taskService) List(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error) {
+	return s.repo.List(ctx, f, p)
+}
+
 type CreateTaskParams struct {
 	UserID      int64
 	Title       string
@@ -29,21 +37,18 @@ type CreateTaskParams struct {
 	Deadline    *time.Time
 }
 
-func (s *taskService) ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error) {
-	return s.repo.ListTasks(ctx, f, p)
-}
-
-func (s *taskService) CreateTask(ctx context.Context, params CreateTaskParams) (Task, error) {
+func (s *taskService) Create(ctx context.Context, params CreateTaskParams) (Task, error) {
 	task, err := NewTask(params.UserID, params.Title, params.Description, params.Deadline)
 
 	if err != nil {
 		return Task{}, err
 	}
+
 	now := s.clock()
 	task.CreatedAt = now
 	task.UpdatedAt = now
 
-	return s.repo.CreateTask(ctx, task)
+	return s.repo.Create(ctx, task)
 }
 
 type UpdateTaskParams struct {
@@ -52,11 +57,11 @@ type UpdateTaskParams struct {
 	Title       *string
 	Description *string
 	Status      *TaskStatus
-	Deadline    *time.Time
+	Deadline    **time.Time
 }
 
-func (s *taskService) UpdateTask(ctx context.Context, params UpdateTaskParams) (Task, error) {
-	task, err := s.repo.GetTaskByID(ctx, params.ID)
+func (s *taskService) Update(ctx context.Context, params UpdateTaskParams) (Task, error) {
+	task, err := s.repo.GetByID(ctx, params.ID)
 	if err != nil {
 		return Task{}, err
 	}
@@ -75,7 +80,7 @@ func (s *taskService) UpdateTask(ctx context.Context, params UpdateTaskParams) (
 		task.Status = *params.Status
 	}
 	if params.Deadline != nil {
-		task.Deadline = params.Deadline
+		task.Deadline = *params.Deadline
 	}
 	task.UpdatedAt = s.clock()
 
@@ -83,19 +88,44 @@ func (s *taskService) UpdateTask(ctx context.Context, params UpdateTaskParams) (
 		return Task{}, err
 	}
 
-	return s.repo.UpdateTask(ctx, task)
+	return s.repo.Update(ctx, task)
 }
 
-func (s *taskService) DeleteTask(ctx context.Context, id, userID int64) error {
-	task, err := s.repo.GetTaskByID(ctx, id)
-	if err != nil {
-		return err
-	}
-
-	if task.UserID != userID {
-		return ErrTaskNotFound
-	}
-
-	return s.repo.DeleteTask(ctx, id)
+func (s *taskService) Delete(ctx context.Context, id int64) error {
+	return s.repo.Delete(ctx, id)
 }
 
+type NoteRepository interface {
+	Create(ctx context.Context, note Note) (Note, error)
+	GetByTaskID(ctx context.Context, taskID int64) ([]Note, error)
+	DeleteByTaskID(ctx context.Context, taskID int64) error
+}
+
+type noteService struct {
+	repo  NoteRepository
+	clock func() time.Time
+}
+
+func NewNoteService(repo NoteRepository, clock func() time.Time) *noteService {
+	return &noteService{repo: repo, clock: clock}
+}
+
+type AddNoteParams struct {
+	TaskID   int64
+	AuthorID int64
+	Text     string
+}
+
+func (s *noteService) Add(ctx context.Context, p AddNoteParams) (Note, error) {
+	note := Note{TaskID: p.TaskID, AuthorID: p.AuthorID, Text: p.Text, CreatedAt: s.clock()}
+
+	return s.repo.Create(ctx, note)
+}
+
+func (s *noteService) GetByTaskID(ctx context.Context, taskID int64) ([]Note, error) {
+	return s.repo.GetByTaskID(ctx, taskID)
+}
+
+func (s *noteService) DeleteByTaskID(ctx context.Context, taskID int64) error {
+	return s.repo.DeleteByTaskID(ctx, taskID)
+}

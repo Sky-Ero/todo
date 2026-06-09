@@ -18,7 +18,7 @@ func NewRepository(db *pgxpool.Pool) *repository {
 	return &repository{db: db}
 }
 
-func (r *repository) GetTaskByID(ctx context.Context, id int64) (Task, error) {
+func (r *repository) GetByID(ctx context.Context, id int64) (Task, error) {
 	query := `SELECT id, user_id, title, description, status, deadline, created_at, updated_at FROM tasks WHERE id = $1`
 	rows, err := r.db.Query(ctx, query, id)
 	if err != nil {
@@ -36,7 +36,7 @@ func (r *repository) GetTaskByID(ctx context.Context, id int64) (Task, error) {
 	return task, nil
 }
 
-func (r *repository) ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error) {
+func (r *repository) List(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error) {
 	where := []string{"user_id = $1"}
 	args := []any{f.UserID}
 	n := 2
@@ -77,7 +77,7 @@ func (r *repository) ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Tas
 	return tasks, total, nil
 }
 
-func (r *repository) CreateTask(ctx context.Context, task Task) (Task, error) {
+func (r *repository) Create(ctx context.Context, task Task) (Task, error) {
 	query := `
 		INSERT INTO tasks (user_id, title, description, status, deadline, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -101,7 +101,7 @@ func (r *repository) CreateTask(ctx context.Context, task Task) (Task, error) {
 	return task, nil
 }
 
-func (r *repository) UpdateTask(ctx context.Context, task Task) (Task, error) {
+func (r *repository) Update(ctx context.Context, task Task) (Task, error) {
 	query := `
 		UPDATE tasks
 		SET title = $1, description = $2, status = $3, deadline = $4, updated_at = $5
@@ -130,7 +130,7 @@ func (r *repository) UpdateTask(ctx context.Context, task Task) (Task, error) {
 	return task, nil
 }
 
-func (r *repository) DeleteTask(ctx context.Context, id int64) error {
+func (r *repository) Delete(ctx context.Context, id int64) error {
 	cmdTag, err := r.db.Exec(ctx, "DELETE FROM tasks WHERE id = $1", id)
 	if err != nil {
 		return err

@@ -15,14 +15,14 @@ var (
 type TaskStatus string
 
 const (
-	StatusPending    TaskStatus = "pending"
+	StatusTodo       TaskStatus = "todo"
 	StatusInProgress TaskStatus = "in_progress"
-	StatusCompleted  TaskStatus = "completed"
+	StatusFinished   TaskStatus = "finished"
 )
 
 func (s TaskStatus) isValid() bool {
 	switch s {
-	case StatusPending, StatusInProgress, StatusCompleted:
+	case StatusTodo, StatusInProgress, StatusFinished:
 		return true
 	}
 	return false
@@ -48,7 +48,7 @@ func NewTask(userID int64, title, description string, deadline *time.Time) (Task
 		UserID:      userID,
 		Title:       title,
 		Description: description,
-		Status:      StatusPending, // Default status for new tasks
+		Status:      StatusTodo, // Default status for new tasks
 		Deadline:    deadline,
 	}
 
@@ -74,4 +74,13 @@ func (t Task) ValidateTask() error {
 	}
 
 	return nil
+}
+
+type Note struct {
+	ID        string    `bson:"_id,omitempty"`
+	TaskID    int64     `bson:"task_id"`
+	AuthorID  int64     `bson:"author_id"`
+	Text      string    `bson:"text"`
+	Meta      any       `bson:"meta,omitempty"`
+	CreatedAt time.Time `bson:"created_at"`
 }

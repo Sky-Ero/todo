@@ -16,6 +16,7 @@ import (
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/service"
 	"todo-service/internal/tasks"
@@ -44,6 +45,16 @@ func (a *App) Run() error {
 	}
 	defer db.Close()
 
+	mongoClient, err := mongo.NewMongoClient(config.Mongo)
+	if err != nil {
+		return fmt.Errorf("failed to connect to MongoDB: %w", err)
+	}
+	defer func() {
+		mongoCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		mongoClient.Close(mongoCtx)
+	}()
+
 	userRepository := auth.NewCredRepository(db.Pool())
 	tokenRepository := auth.NewTokenRepository(db.Pool())
 
@@ -59,10 +70,16 @@ func (a *App) Run() error {
 
 	taskRepository := tasks.NewRepository(db.Pool())
 	taskService := tasks.NewService(taskRepository, time.Now)
-	taskHandler := tasks.NewHandler(taskService)
+
+	noteRepository := tasks.NewNoteRepository(mongoClient.Database(config.Mongo.NotesDB))
+	noteService := tasks.NewNoteService(noteRepository, time.Now)
+
+	taskUseCase := tasks.NewUseCase(taskService, noteService)
+	taskHandler := tasks.NewHandler(taskUseCase)
 
 	checkers := map[string]service.Pinger{
 		"postgres": db,
+		"mongodb":  mongoClient,
 	}
 	readyHandler := httpx.New(checkers)
 	authHandler := auth.NewHandler(authService)
@@ -85,9 +102,13 @@ func (a *App) Run() error {
 
 			r.Post("/logout", authHandler.Logout)
 			r.Get("/tasks", taskHandler.ListTasks)
+			r.Get("/tasks/{id}", taskHandler.GetTaskByID)
 			r.Post("/tasks", taskHandler.CreateTask)
 			r.Patch("/tasks/{id}", taskHandler.UpdateTask)
 			r.Delete("/tasks/{id}", taskHandler.DeleteTask)
+
+			r.Post("/tasks/{id}/notes", taskHandler.AddNote)
+			r.Get("/tasks/{id}/notes", taskHandler.GetNotes)
 		})
 	})
 

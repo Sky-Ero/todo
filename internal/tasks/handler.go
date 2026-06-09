@@ -14,11 +14,11 @@ import (
 )
 
 type Handler struct {
-	service *taskService
+	useCase *UseCase
 }
 
-func NewHandler(service *taskService) *Handler {
-	return &Handler{service: service}
+func NewHandler(useCase *UseCase) *Handler {
+	return &Handler{useCase: useCase}
 }
 
 type taskResponse struct {
@@ -53,6 +53,38 @@ func tasksToResponse(tasks []Task) []taskResponse {
 	return res
 }
 
+type getTaskResponse struct {
+	taskResponse
+	Notes []noteResponse `json:"notes"`
+}
+
+func (h *Handler) GetTaskByID(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
+		return
+	}
+
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid task id"})
+		return
+	}
+
+	task, notes, err := h.useCase.GetTaskByID(r.Context(), id, userID)
+
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(getTaskResponse{
+		taskResponse: taskToResponse(task),
+		Notes:        notesToResponse(notes),
+	})
+}
+
 type listResponse struct {
 	Items  []taskResponse `json:"items"`
 	Total  int            `json:"total"`
@@ -81,7 +113,7 @@ func (h *Handler) ListTasks(w http.ResponseWriter, r *http.Request) {
 
 	p := parsePage(q)
 
-	tasks, total, err := h.service.ListTasks(r.Context(), f, p)
+	tasks, total, err := h.useCase.ListTasks(r.Context(), f, p)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -113,7 +145,7 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := h.service.CreateTask(r.Context(), CreateTaskParams{
+	task, err := h.useCase.CreateTask(r.Context(), CreateTaskParams{
 		UserID:      userID,
 		Title:       req.Title,
 		Description: req.Description,
@@ -134,7 +166,7 @@ type updateTaskRequest struct {
 	Title       *string     `json:"title"`
 	Description *string     `json:"description"`
 	Status      *TaskStatus `json:"status"`
-	Deadline    *time.Time  `json:"deadline"`
+	Deadline    **time.Time `json:"deadline"`
 }
 
 func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +191,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := h.service.UpdateTask(r.Context(), UpdateTaskParams{
+	task, err := h.useCase.UpdateTask(r.Context(), UpdateTaskParams{
 		ID:          id,
 		UserID:      userID,
 		Title:       req.Title,
@@ -189,13 +221,102 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.service.DeleteTask(r.Context(), id, userID)
+	err = h.useCase.DeleteTask(r.Context(), id, userID)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type noteResponse struct {
+	ID        string    `json:"id"`
+	TaskID    int64     `json:"task_id"`
+	AuthorID  int64     `json:"author_id"`
+	Text      string    `json:"text"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func noteToResponse(note Note) noteResponse {
+	return noteResponse{
+		ID:        note.ID,
+		TaskID:    note.TaskID,
+		AuthorID:  note.AuthorID,
+		Text:      note.Text,
+		CreatedAt: note.CreatedAt,
+	}
+}
+
+func notesToResponse(notes []Note) []noteResponse {
+	res := make([]noteResponse, len(notes))
+	for i, note := range notes {
+		res[i] = noteToResponse(note)
+	}
+	return res
+}
+
+func (h *Handler) GetNotes(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
+		return
+	}
+
+	taskID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid task id"})
+		return
+	}
+
+	notes, err := h.useCase.GetNotesByTaskID(r.Context(), taskID, userID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(notesToResponse(notes))
+
+}
+
+type addNoteRequest struct {
+	Text string `json:"text"`
+}
+
+func (h *Handler) AddNote(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
+		return
+	}
+
+	taskID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid task id"})
+		return
+	}
+
+	var req addNoteRequest
+	err = json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid request body"})
+		return
+	}
+
+	note, err := h.useCase.AddNote(r.Context(), AddNoteParams{
+		TaskID:   taskID,
+		AuthorID: userID,
+		Text:     req.Text,
+	})
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(noteToResponse(note))
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
