@@ -38,6 +38,8 @@ func (r *pgRepo) Create(ctx context.Context, user *User) error {
 	var userID int64
 	err = tx.QueryRow(ctx, query, user.Email, user.Name, user.PasswordHash, user.CreatedAt).Scan(&userID)
 
+	user.ID = userID
+
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return ErrEmailExists
