@@ -60,14 +60,16 @@ type UpdateTaskParams struct {
 	Deadline    **time.Time
 }
 
-func (s *taskService) Update(ctx context.Context, params UpdateTaskParams) (Task, error) {
+func (s *taskService) Update(ctx context.Context, params UpdateTaskParams) (oldTask Task, newTask Task, err error) {
 	task, err := s.repo.GetByID(ctx, params.ID)
+	oldTask = task
+
 	if err != nil {
-		return Task{}, err
+		return Task{}, Task{}, err
 	}
 
 	if task.UserID != params.UserID {
-		return Task{}, ErrTaskNotFound
+		return Task{}, Task{}, ErrTaskNotFound
 	}
 
 	if params.Title != nil {
@@ -85,10 +87,15 @@ func (s *taskService) Update(ctx context.Context, params UpdateTaskParams) (Task
 	task.UpdatedAt = s.clock()
 
 	if err := task.ValidateTask(); err != nil {
-		return Task{}, err
+		return Task{}, Task{}, err
 	}
 
-	return s.repo.Update(ctx, task)
+	newTask, err = s.repo.Update(ctx, task)
+	if err != nil {
+		return Task{}, Task{}, err
+	}
+
+	return oldTask, newTask, err
 }
 
 func (s *taskService) Delete(ctx context.Context, id int64) error {

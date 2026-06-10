@@ -16,6 +16,7 @@ import (
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/nats"
 	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
@@ -58,6 +59,10 @@ func (a *App) Run() error {
 
 	redisClient := redis.NewRedisClient(&config.Redis)
 	defer redisClient.Close()
+
+	js := nats.NewJetStream(config.Nats)
+	defer js.Close()
+
 	userRepository := auth.NewCredRepository(db.Pool())
 	tokenRepository := auth.NewTokenRepository(db.Pool())
 
@@ -78,13 +83,17 @@ func (a *App) Run() error {
 	noteRepository := tasks.NewNoteRepository(mongoClient.Database(config.Mongo.NotesDB))
 	noteService := tasks.NewNoteService(noteRepository, time.Now)
 
-	taskUseCase := tasks.NewUseCase(taskService, noteService)
+	taskEventPublisher := tasks.NewEventPublisher(js.JetStream())
+
+	taskUseCase := tasks.NewUseCase(taskService, noteService, taskEventPublisher, time.Now)
 	taskHandler := tasks.NewHandler(taskUseCase)
 
 	checkers := map[string]service.Pinger{
-		"postgres": db,
-		"mongodb":  mongoClient,
-		"redis":    redisClient,
+		"postgres":        db,
+		"mongodb":         mongoClient,
+		"redis":           redisClient,
+		"nats":            js,
+		"event_publisher": taskEventPublisher,
 	}
 	readyHandler := httpx.New(checkers)
 	authHandler := auth.NewHandler(authService)

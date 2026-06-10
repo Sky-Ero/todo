@@ -2,14 +2,17 @@ package tasks
 
 import (
 	"context"
+	"time"
 	"todo-service/internal/platform/logger"
+
+	"github.com/google/uuid"
 )
 
 type TaskService interface {
 	Create(ctx context.Context, params CreateTaskParams) (Task, error)
 	GetByID(ctx context.Context, id int64) (Task, error)
 	List(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error)
-	Update(ctx context.Context, params UpdateTaskParams) (Task, error)
+	Update(ctx context.Context, params UpdateTaskParams) (newTask Task, oldTask Task, err error)
 	Delete(ctx context.Context, id int64) error
 }
 
@@ -19,13 +22,19 @@ type NoteService interface {
 	DeleteByTaskID(ctx context.Context, taskID int64) error
 }
 
+type EventPublisher interface {
+	Publish(ctx context.Context, event TaskEvent) error
+}
+
 type UseCase struct {
 	taskService TaskService
 	noteService NoteService
+	eventPub    EventPublisher
+	clock       func() time.Time
 }
 
-func NewUseCase(taskService TaskService, noteService NoteService) *UseCase {
-	return &UseCase{taskService: taskService, noteService: noteService}
+func NewUseCase(taskService TaskService, noteService NoteService, eventPub EventPublisher, clock func() time.Time) *UseCase {
+	return &UseCase{taskService: taskService, noteService: noteService, eventPub: eventPub, clock: clock}
 }
 
 func (u *UseCase) GetTaskByID(ctx context.Context, id, userID int64) (Task, []Note, error) {
@@ -51,11 +60,58 @@ func (u *UseCase) ListTasks(ctx context.Context, f TaskFilter, p Page) ([]Task, 
 }
 
 func (u *UseCase) CreateTask(ctx context.Context, params CreateTaskParams) (Task, error) {
-	return u.taskService.Create(ctx, params)
+	task, err := u.taskService.Create(ctx, params)
+	if err != nil {
+		return Task{}, err
+	}
+
+	err = u.eventPub.Publish(ctx, TaskEvent{
+		ID:        uuid.New(),
+		EventType: EventTaskCreated,
+		TaskID:    task.ID,
+		UserID:    task.UserID,
+		Timestamp: u.clock(),
+		Payload: TaskEventPayload{
+			Title:       task.Title,
+			Status:      task.Status.String(),
+			Description: task.Description,
+			Deadline:    task.Deadline,
+		},
+	})
+
+	if err != nil {
+		logger.Error(ctx, "failed to publish task created event", "task_id", task.ID, "error", err)
+	}
+
+	return task, nil
 }
 
 func (u *UseCase) UpdateTask(ctx context.Context, params UpdateTaskParams) (Task, error) {
-	return u.taskService.Update(ctx, params)
+	oldTask, newTask, err := u.taskService.Update(ctx, params)
+	if err != nil {
+		return Task{}, err
+	}
+
+	if newTask.Status != oldTask.Status {
+		err = u.eventPub.Publish(ctx, TaskEvent{
+			ID:        uuid.New(),
+			EventType: EventTaskStatusChanged,
+			TaskID:    newTask.ID,
+			UserID:    newTask.UserID,
+			Timestamp: u.clock(),
+			Payload: TaskEventPayload{
+				Title:       newTask.Title,
+				Status:      newTask.Status.String(),
+				Description: newTask.Description,
+				Deadline:    newTask.Deadline,
+			},
+		})
+	}
+	if err != nil {
+		logger.Error(ctx, "failed to publish task updated event", "task_id", newTask.ID, "error", err)
+	}
+
+	return newTask, nil
 }
 
 func (u *UseCase) AddNote(ctx context.Context, params AddNoteParams) (Note, error) {
@@ -106,5 +162,23 @@ func (u *UseCase) DeleteTask(ctx context.Context, id, userID int64) error {
 		return err
 	}
 
+	err = u.eventPub.Publish(ctx, TaskEvent{
+		ID:        uuid.New(),
+		EventType: EventTaskDeleted,
+		TaskID:    id,
+		UserID:    task.UserID,
+		Timestamp: u.clock(),
+		Payload: TaskEventPayload{
+			Title:       task.Title,
+			Status:      task.Status.String(),
+			Description: task.Description,
+			Deadline:    task.Deadline,
+		},
+	},
+	)
+
+	if err != nil {
+		logger.Error(ctx, "failed to publish task deleted event", "task_id", id, "error", err)
+	}
 	return nil
 }

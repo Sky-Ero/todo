@@ -12,7 +12,7 @@ type Config struct {
 	Mongo    Mongo
 	Redis    Redis
 	Cache    Cache
-	RabbitMQ RabbitMQ
+	Nats     Nats
 
 	Auth Auth
 	Log  Log
@@ -47,7 +47,7 @@ type Cache struct {
 	TTL time.Duration
 }
 
-type RabbitMQ struct {
+type Nats struct {
 	URL string
 }
 
@@ -87,8 +87,8 @@ func Load() *Config {
 		Cache: Cache{
 			TTL: getEnvDuration("CACHE_TTL", 5*time.Minute),
 		},
-		RabbitMQ: RabbitMQ{
-			URL: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+		Nats: Nats{
+			URL: getEnv("NATS_URL", "nats://localhost:4222"),
 		},
 		Auth: Auth{
 			JWTSecret:     getEnv("JWT_SECRET", "super_secret_key_change_me"),
