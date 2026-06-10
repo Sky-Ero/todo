@@ -38,16 +38,15 @@ func New(cfg *config.Config, log *slog.Logger) *App {
 }
 
 func (a *App) Run() error {
-	config := config.Load()
-	log := logger.NewLogger(config.Log)
+	log := logger.NewLogger(a.cfg.Log)
 
-	db, err := postgres.New(&config.Postgres)
+	db, err := postgres.New(&a.cfg.Postgres)
 	if err != nil {
 		return fmt.Errorf("failed to connect to Postgres: %w", err)
 	}
 	defer db.Close()
 
-	mongoClient, err := mongo.NewMongoClient(config.Mongo)
+	mongoClient, err := mongo.NewMongoClient(a.cfg.Mongo)
 	if err != nil {
 		return fmt.Errorf("failed to connect to MongoDB: %w", err)
 	}
@@ -57,17 +56,17 @@ func (a *App) Run() error {
 		mongoClient.Close(mongoCtx)
 	}()
 
-	redisClient := redis.NewRedisClient(&config.Redis)
+	redisClient := redis.NewRedisClient(&a.cfg.Redis)
 	defer redisClient.Close()
 
-	js := nats.NewJetStream(config.Nats)
+	js := nats.NewJetStream(a.cfg.Nats)
 	defer js.Close()
 
 	userRepository := auth.NewCredRepository(db.Pool())
 	tokenRepository := auth.NewTokenRepository(db.Pool())
 
 	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
-	tokenSigner := jwt.NewHS256Signer(config.Auth.JWTSecret, config.Auth.JWTExpiration)
+	tokenSigner := jwt.NewHS256Signer(a.cfg.Auth.JWTSecret, a.cfg.Auth.JWTExpiration)
 
 	authService := auth.NewService(
 		userRepository,
@@ -77,10 +76,10 @@ func (a *App) Run() error {
 	)
 
 	taskRepository := tasks.NewRepository(db.Pool())
-	cachedTaskRepository := tasks.NewCachedRepository(taskRepository, redisClient.RDB(), config.Cache.TTL)
+	cachedTaskRepository := tasks.NewCachedRepository(taskRepository, redisClient.RDB(), a.cfg.Cache.TTL)
 	taskService := tasks.NewService(cachedTaskRepository, time.Now)
 
-	noteRepository := tasks.NewNoteRepository(mongoClient.Database(config.Mongo.NotesDB))
+	noteRepository := tasks.NewNoteRepository(mongoClient.Database(a.cfg.Mongo.NotesDB))
 	noteService := tasks.NewNoteService(noteRepository, time.Now)
 
 	taskEventPublisher := tasks.NewEventPublisher(js.JetStream())
@@ -127,17 +126,17 @@ func (a *App) Run() error {
 	})
 
 	srv := &http.Server{
-		Addr:         ":" + config.HTTP.Port,
+		Addr:         ":" + a.cfg.HTTP.Port,
 		Handler:      r,
-		ReadTimeout:  config.HTTP.ReadTimeout,
-		WriteTimeout: config.HTTP.WriteTimeout,
-		IdleTimeout:  config.HTTP.IdleTimeout,
+		ReadTimeout:  a.cfg.HTTP.ReadTimeout,
+		WriteTimeout: a.cfg.HTTP.WriteTimeout,
+		IdleTimeout:  a.cfg.HTTP.IdleTimeout,
 	}
 
 	serverErrors := make(chan error, 1)
 
 	go func() {
-		log.Info("starting HTTP server", slog.String("port", config.HTTP.Port))
+		log.Info("starting HTTP server", slog.String("port", a.cfg.HTTP.Port))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErrors <- fmt.Errorf("listen and serve: %w", err)
 		}
