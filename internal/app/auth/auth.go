@@ -28,8 +28,7 @@ type App struct {
 	cfg *auth.Config
 }
 
-func New(cfg *auth.Config, log *slog.Logger) *App {
-
+func New(cfg *auth.Config) *App {
 	return &App{
 		cfg: cfg,
 	}
@@ -37,6 +36,10 @@ func New(cfg *auth.Config, log *slog.Logger) *App {
 
 func (a *App) Run() error {
 	log := logger.NewLogger(a.cfg.Log)
+
+	if a.cfg.JWT.Secret == "" {
+		return fmt.Errorf("JWT secret must be set")
+	}
 
 	db, err := postgres.New(&a.cfg.Postgres)
 	if err != nil {
@@ -77,7 +80,7 @@ func (a *App) Run() error {
 	r.Post("/auth/refresh", authHandler.Refresh)
 
 	r.Group(func(r chi.Router) {
-		r.Use(auth.VerifyViaPrivateKey(tokenSigner))
+		r.Use(auth.Verify(tokenSigner))
 		r.Post("/logout", authHandler.Logout)
 	})
 

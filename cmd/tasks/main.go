@@ -16,7 +16,7 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	app := app.New(cfg, log)
+	app := app.New(&cfg)
 	if err := app.Run(); err != nil {
 		log.Error("application error", slog.Any("error", err))
 		os.Exit(1)

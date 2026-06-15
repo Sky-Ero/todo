@@ -43,10 +43,6 @@ func ClientLoggingInterceptor(logger *slog.Logger) grpc.UnaryClientInterceptor {
 		duration := time.Since(start)
 
 		if err != nil {
-			internalErr := reqErr(ctx)
-			if internalErr != nil {
-				err = internalErr
-			}
 			logger.Error("RPC failed:", slog.String("method", method), slog.Duration("duration", duration), slog.Any("error", err))
 		} else {
 			logger.Info("RPC succeeded:", slog.String("method", method), slog.Duration("duration", duration))

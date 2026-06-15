@@ -29,10 +29,10 @@ import (
 )
 
 type App struct {
-	cfg tasks.Config
+	cfg *tasks.Config
 }
 
-func New(cfg tasks.Config, log *slog.Logger) *App {
+func New(cfg *tasks.Config) *App {
 	return &App{cfg: cfg}
 }
 
@@ -104,7 +104,7 @@ func (a *App) Run() error {
 	r.Get("/readyz", readyHandler.Readyz)
 
 	r.Group(func(r chi.Router) {
-		r.Use(auth.VerifyViaGrpc(authClient))
+		r.Use(auth.Verify(auth.NewGRPCTokenVerifier(authClient)))
 
 		r.Get("/tasks", taskHandler.ListTasks)
 		r.Get("/tasks/{id}", taskHandler.GetTaskByID)

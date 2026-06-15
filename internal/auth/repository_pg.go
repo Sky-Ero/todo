@@ -30,27 +30,18 @@ func (r *pgRepo) Create(ctx context.Context, user *User) error {
 		VALUES ($1, $2, $3, $4)
 		RETURNING id`
 
-	tx, err := r.db.Begin(ctx)
+	var userID uuid.UUID
+	err := r.db.QueryRow(ctx, query, user.Email, user.Name, user.PasswordHash, user.CreatedAt).Scan(&userID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrEmailExists
+		}
 		return err
 	}
-	defer tx.Rollback(ctx)
-
-	var userID uuid.UUID
-	err = tx.QueryRow(ctx, query, user.Email, user.Name, user.PasswordHash, user.CreatedAt).Scan(&userID)
 
 	user.ID = userID
-
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return ErrEmailExists
-	}
-
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit(ctx)
+	return nil
 }
 
 func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {

@@ -6,7 +6,7 @@ import (
 )
 
 type JWT struct {
-	Secret     string        `env:"SECRET" envDefault:"supersecretkey123456789012345678901234567890123456789012345678901234567"`
+	Secret     string        `env:"SECRET"`
 	Expiration time.Duration `env:"EXPIRATION" envDefault:"1h"`
 }
 
