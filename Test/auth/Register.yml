@@ -1,0 +1,30 @@
+info:
+  name: Register
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{host}}/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Иван",
+        "email": "ivan@example.com",
+        "password": "securepassword123"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        let data = res.getBody();
+        bru.setVar("refreshToken", data.refresh_token);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

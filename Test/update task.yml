@@ -1,0 +1,28 @@
+info:
+  name: update task
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{host}}/tasks/{{currentTaskId}}"
+  params:
+    - name: check
+      value: ""
+      type: query
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Купить молоко {{currentTaskId}}",
+        "description": "Пойти в магазин и купить молоко",
+        "status": "todo"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

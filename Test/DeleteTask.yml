@@ -1,0 +1,15 @@
+info:
+  name: delete task
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{host}}/tasks/{{currentTaskId}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

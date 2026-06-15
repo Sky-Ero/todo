@@ -1,0 +1,32 @@
+info:
+  name: CreateTask
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{host}}/tasks"
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Купить продукты",
+        "description": "Молоко, сыр, хлеб",
+        "deadline": "2026-06-15T18:00:00Z"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data.id) {
+            bru.setVar("currentTaskId", data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

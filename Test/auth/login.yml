@@ -1,0 +1,39 @@
+info:
+  name: login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{host}}/auth/login"
+  params:
+    - name: check
+      value: ""
+      type: query
+      disabled: true
+  body:
+    type: json
+    data: |
+      {
+        "email": "ivan@example.com",
+        "password": "securepassword123"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+
+        if (data.access_token) {
+            bru.setVar("accessToken", data.access_token)
+        }
+        if (data.refresh_token) {
+            bru.setVar("refreshToken", data.refresh_token)
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

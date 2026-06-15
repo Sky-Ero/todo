@@ -1,0 +1,6 @@
+name: local
+variables:
+  - name: host
+    value: http://localhost:80/api/
+  - name: clearHost
+    value: http://localhost:80

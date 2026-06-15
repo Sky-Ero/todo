@@ -1,0 +1,35 @@
+info:
+  name: refresh
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{host}}/refresh"
+  body:
+    type: json
+    data: |-
+      {
+        "refresh_token": "{{refreshToken}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: console.log(bru.vars)
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+
+        if (data.access_token) {
+            bru.setVar("accessToken", data.access_token);
+        }
+        if (data.refresh_token) {
+            bru.setVar("refreshToken", data.refresh_token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
