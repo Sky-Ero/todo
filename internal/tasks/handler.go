@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 	"todo-service/internal/auth"
+	"todo-service/internal/platform/ctxerr"
 	"todo-service/internal/platform/httpx"
 
 	"github.com/go-chi/chi/v5"
@@ -322,7 +323,7 @@ func (h *Handler) AddNote(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "application/json")
-	httpx.SetErr(r.Context(), err)
+	ctxerr.SetErr(r.Context(), err)
 
 	var he httpx.Error
 	switch {

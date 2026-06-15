@@ -4,13 +4,14 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+	"todo-service/internal/platform/ctxerr"
 	"todo-service/internal/platform/logger"
 )
 
 func Logging(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := withErrSlot(r.Context())
+			ctx := ctxerr.WithSlot(r.Context())
 			r = r.WithContext(logger.WithLogger(ctx, log))
 
 			rw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
@@ -32,7 +33,7 @@ func Logging(log *slog.Logger) func(http.Handler) http.Handler {
 				slog.Int("status", rw.status),
 				slog.Duration("duration", time.Since(start)),
 			}
-			if err := reqErr(r.Context()); err != nil {
+			if err := ctxerr.Err(r.Context()); err != nil {
 				attrs = append(attrs, slog.Any("error", err))
 			}
 

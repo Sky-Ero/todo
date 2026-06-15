@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"time"
+	"todo-service/internal/platform/ctxerr"
 	"todo-service/internal/platform/logger"
 
 	"google.golang.org/grpc"
@@ -13,13 +14,13 @@ import (
 func ServerLoggingInterceptor(log *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
-		ctx = withErrSlot(logger.WithLogger(ctx, log))
+		ctx = ctxerr.WithSlot(logger.WithLogger(ctx, log))
 
 		reply, err := handler(ctx, req)
 		duration := time.Since(start)
 
 		if err != nil {
-			internalErr := reqErr(ctx)
+			internalErr := ctxerr.Err(ctx)
 			if internalErr != nil {
 				err = internalErr
 			}

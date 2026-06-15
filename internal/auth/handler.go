@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"todo-service/internal/platform/ctxerr"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/logger"
 )
@@ -38,7 +39,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		h.writeError(w, r, err)
-		httpx.SetErr(r.Context(), err)
+		ctxerr.SetErr(r.Context(), err)
 		return
 	}
 
@@ -152,5 +153,5 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	w.WriteHeader(he.Status)
 	json.NewEncoder(w).Encode(map[string]string{"error": he.Msg})
 
-	httpx.SetErr(r.Context(), err)
+	ctxerr.SetErr(r.Context(), err)
 }

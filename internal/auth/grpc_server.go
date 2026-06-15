@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	authv1 "todo-service/gen/go/auth/v1"
-	"todo-service/internal/platform/grpcx"
+	"todo-service/internal/platform/ctxerr"
 )
 
 type grpcServer struct {
@@ -26,7 +26,7 @@ func (s *grpcServer) ValidateToken(ctx context.Context, req *authv1.ValidateToke
 
 	userID, err := s.authService.VerifyToken(ctx, token)
 	if err != nil {
-		grpcx.SetErr(ctx, err)
+		ctxerr.SetErr(ctx, err)
 		switch {
 		case errors.Is(err, ErrInvalidToken):
 			return nil, status.Error(codes.Unauthenticated, "invalid token")

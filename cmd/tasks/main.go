@@ -4,7 +4,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	app "todo-service/internal/app/tasks"
+	"todo-service/internal/app/tasksapp"
 	"todo-service/internal/platform/config"
 	"todo-service/internal/tasks"
 )
@@ -16,7 +16,7 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	app := app.New(&cfg)
+	app := tasksapp.New(&cfg)
 	if err := app.Run(); err != nil {
 		log.Error("application error", slog.Any("error", err))
 		os.Exit(1)

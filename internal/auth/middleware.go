@@ -12,8 +12,6 @@ type contextKey string
 
 const userIDKey contextKey = "user_id"
 
-// Verify authenticates the request by validating the Bearer token with the
-// given verifier and stores the resulting user id in the request context.
 func Verify(verifier TokenVerifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

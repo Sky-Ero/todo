@@ -1,4 +1,4 @@
-package auth
+package authapp
 
 import (
 	"context"
@@ -14,11 +14,11 @@ import (
 
 	"todo-service/internal/auth"
 	"todo-service/internal/platform/grpcx"
+	"todo-service/internal/platform/health"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
 	"todo-service/internal/platform/repository/postgres"
-	"todo-service/internal/platform/service"
 
 	"github.com/go-chi/chi/v5"
 	"google.golang.org/grpc"
@@ -47,21 +47,20 @@ func (a *App) Run() error {
 	}
 	defer db.Close()
 
-	userRepository := auth.NewCredRepository(db.Pool())
-	tokenRepository := auth.NewTokenRepository(db.Pool())
+	repo := auth.NewRepository(db.Pool())
 
 	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
 	tokenSigner := jwt.NewHS256Signer(a.cfg.JWT.Secret, a.cfg.JWT.Expiration)
 
 	authService := auth.NewService(
-		userRepository,
-		tokenRepository,
+		repo,
+		repo,
 		hasher,
 		tokenSigner,
 		tokenSigner,
 	)
 
-	checkers := map[string]service.Pinger{
+	checkers := map[string]health.Pinger{
 		"postgres": db,
 	}
 

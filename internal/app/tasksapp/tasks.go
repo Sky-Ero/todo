@@ -1,4 +1,4 @@
-package tasks
+package tasksapp
 
 import (
 	"context"
@@ -14,13 +14,13 @@ import (
 	authv1 "todo-service/gen/go/auth/v1"
 	"todo-service/internal/auth"
 	"todo-service/internal/platform/grpcx"
+	"todo-service/internal/platform/health"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/logger"
 	"todo-service/internal/platform/nats"
 	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
-	"todo-service/internal/platform/service"
 	"todo-service/internal/tasks"
 
 	"github.com/go-chi/chi/v5"
@@ -87,7 +87,7 @@ func (a *App) Run() error {
 	taskUseCase := tasks.NewUseCase(taskService, noteService, taskEventPublisher, time.Now)
 	taskHandler := tasks.NewHandler(taskUseCase)
 
-	checkers := map[string]service.Pinger{
+	checkers := map[string]health.Pinger{
 		"postgres":        db,
 		"mongodb":         mongoClient,
 		"redis":           redisClient,

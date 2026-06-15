@@ -2,14 +2,14 @@ package httpx
 
 import (
 	"net/http"
-	"todo-service/internal/platform/service"
+	"todo-service/internal/platform/health"
 )
 
 type Handler struct {
-	pingers map[string]service.Pinger
+	pingers map[string]health.Pinger
 }
 
-func New(pingers map[string]service.Pinger) *Handler {
+func New(pingers map[string]health.Pinger) *Handler {
 	return &Handler{pingers: pingers}
 }
 

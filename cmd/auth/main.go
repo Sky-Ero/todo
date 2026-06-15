@@ -7,7 +7,7 @@ import (
 	"todo-service/internal/auth"
 	"todo-service/internal/platform/config"
 
-	app "todo-service/internal/app/auth"
+	"todo-service/internal/app/authapp"
 )
 
 func main() {
@@ -18,7 +18,7 @@ func main() {
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	app := app.New(&cfg)
+	app := authapp.New(&cfg)
 	if err := app.Run(); err != nil {
 		log.Error("application error", slog.Any("error", err))
 		os.Exit(1)

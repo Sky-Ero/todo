@@ -16,11 +16,7 @@ type pgRepo struct {
 	db *pgxpool.Pool
 }
 
-func NewCredRepository(db *pgxpool.Pool) *pgRepo {
-	return &pgRepo{db: db}
-}
-
-func NewTokenRepository(db *pgxpool.Pool) *pgRepo {
+func NewRepository(db *pgxpool.Pool) *pgRepo {
 	return &pgRepo{db: db}
 }
 
