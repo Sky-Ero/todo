@@ -3,9 +3,9 @@ test_dir = ""
 tmp_dir = "tmp"
 
 [build]
-  cmd = "go build -o ./tmp/main ./cmd/app/main.go"
+  cmd = "go build -o ./tmp/main ./cmd/${SERVICE_NAME}/main.go"
   bin = "./tmp/main"
   include_ext = ["go", "tpl", "tmpl", "html", "yaml", "yml", "env"]
-  exclude_dir = ["assets", "tmp", "vendor", "migrations"]
+  exclude_dir = ["assets", "tmp", "vendor", "migrations", "Test"]
   clear_on_rebuild = true
   

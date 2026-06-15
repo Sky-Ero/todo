@@ -1,0 +1,171 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: todo_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+      POSTGRES_DB: todo_db
+      POSTGRES_MULTIPLE_DATABASES: auth_db,tasks_db
+      POSTGRES_MULTIPLE_USERS: auth_user,tasks_user
+      POSTGRES_MULTIPLE_PASSWORDS: auth_pass,tasks_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres/init-multiple-databases.sh:/docker-entrypoint-initdb.d/init-multiple-databases.sh:ro
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 1s
+      timeout: 10s
+      retries: 3
+
+  mongodb:
+    image: mongo:6.0
+    container_name: todo_mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: todo_redis
+    ports:
+      - "6379:6379"
+
+  nats:
+    image: nats:2.14-alpine
+    container_name: todo_nats
+    command: [ "nats-server", "--jetstream", "--store_dir", "/data/jetstream", "-m", "8222" ]
+    ports:
+      - "4222:4222"
+      - "8222:8222" # NATS monitoring
+    volumes:
+      - natsdata:/data/jetstream
+
+  traefik:
+    image: traefik:v3.7
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      tasks:
+        condition: service_healthy
+
+  auth:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    container_name: todo_auth
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=Host(`localhost`) && PathPrefix(`/api/auth`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.routers.auth.middlewares=strip-api@file"
+      - "traefik.http.services.auth.loadbalancer.server.port=8080"
+    ports:
+      - "9080:8080"
+      - "9001:9001"
+    volumes:
+      - ../:/app
+      - /app/tmp
+    env_file:
+      - ../.env.local
+    environment:
+      - SERVICE_NAME=auth
+      - POSTGRES_DSN=postgres://auth_user:auth_pass@postgres:5432/auth_db?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator-auth:
+        condition: service_completed_successfully
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1
+      interval: 10s
+      timeout: 10s
+      retries: 3
+
+  migrator-auth:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: migrate
+    container_name: todo_migrate_auth
+    environment:
+      - MIGRATE_DIRECTION=${MIGRATE_DIRECTION:-up}
+      - POSTGRES_DSN=postgres://auth_user:auth_pass@postgres:5432/auth_db?sslmode=disable
+    command: [ "--service", "auth" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tasks:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    container_name: todo_tasks
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tasks.rule=Host(`localhost`) && PathPrefix(`/api/tasks`)"
+      - "traefik.http.routers.tasks.entrypoints=web"
+      - "traefik.http.services.tasks.loadbalancer.server.port=8080"
+      - "traefik.http.routers.tasks.middlewares=strip-api@file"
+    ports:
+      - "9081:8081"
+      - "9002:9002"
+    volumes:
+      - ../:/app
+      - /app/tmp
+    env_file:
+      - ../.env.local
+    environment:
+      SERVICE_NAME: tasks
+      POSTGRES_DSN: "postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_started
+      redis:
+        condition: service_started
+      nats:
+        condition: service_started
+      auth:
+        condition: service_healthy
+      migrator-tasks:
+        condition: service_completed_successfully
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1
+      interval: 10s
+      timeout: 1s
+      retries: 30
+
+  migrator-tasks:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: migrate
+    container_name: todo_migrate_tasks
+    environment:
+      - MIGRATE_DIRECTION=${MIGRATE_DIRECTION:-up}
+      - POSTGRES_DSN=postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable
+    command: [ "--service", "tasks" ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  mongodata:
+  natsdata:

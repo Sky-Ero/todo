@@ -1,16 +1,23 @@
 up:
-	docker compose up -d
+	cd deployment && docker compose up -d
+	
 rebuild:
-	docker compose up -d --build
-down:
-	docker compose down
-migrate:
-	export MIGRATE_DIRECTION=up && docker compose up migrate --build 
-migrate-down:
-	export MIGRATE_DIRECTION=down && docker compose up migrate --build
+	cd deployment && docker compose up -d --build
 
-logs:
-	docker compose logs -f
+down:
+	cd deployment && docker compose down
+
+migrate:
+	cd deployment && docker compose run --build migrator-$(service)
+
+migrate-down:
+	cd deployment && docker compose run -e MIGRATE_DIRECTION=down --build migrator-$(service)
+
+logs-auth:
+	cd deployment && docker compose logs auth
+
+logs-tasks:
+	cd deployment && docker compose logs tasks
 
 tidy:
 	go fmt ./...
