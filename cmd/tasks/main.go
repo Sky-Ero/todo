@@ -1,14 +1,19 @@
 package main
 
 import (
+	"log"
 	"log/slog"
 	"os"
-	"todo-service/internal/app"
+	app "todo-service/internal/app/tasks"
 	"todo-service/internal/platform/config"
+	"todo-service/internal/tasks"
 )
 
 func main() {
-	cfg := config.Load()
+	cfg, err := config.Load[tasks.Config]("")
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	app := app.New(cfg, log)

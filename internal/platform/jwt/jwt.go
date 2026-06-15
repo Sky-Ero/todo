@@ -1,12 +1,17 @@
 package jwt
 
 import (
-	"fmt"
+	"context"
+	"errors"
 	"time"
 
-	"strconv"
-
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+)
+
+var (
+	ErrTokenExpired = errors.New("token is expired")
+	ErrInvalidToken = errors.New("invalid token")
 )
 
 type HS256Signer struct {
@@ -30,39 +35,41 @@ type UserClaims struct {
 	UserID string `json:"user_id"`
 }
 
-func (m *HS256Signer) SignAccess(userID int64) (string, error) {
+func (m *HS256Signer) SignAccess(userID uuid.UUID) (string, error) {
 	claims := UserClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(m.duration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
-		UserID: fmt.Sprintf("%d", userID),
+		UserID: userID.String(),
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(m.secretKey)
 }
 
-func (m *HS256Signer) Parse(tokenStr string) (int64, error) {
+func (m *HS256Signer) VerifyToken(ctx context.Context, tokenStr string) (uuid.UUID, error) {
 	token, err := jwt.ParseWithClaims(tokenStr, &UserClaims{}, func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+			return nil, ErrInvalidToken
 		}
 		return m.secretKey, nil
 	})
-
 	if err != nil {
-		return 0, err
+		if errors.Is(err, jwt.ErrTokenExpired) {
+			return uuid.Nil, ErrTokenExpired
+		}
+		return uuid.Nil, err
 	}
 
 	claims, ok := token.Claims.(*UserClaims)
 	if !ok || !token.Valid {
-		return 0, fmt.Errorf("invalid token")
+		return uuid.Nil, ErrInvalidToken
 	}
 
-	userID, err := strconv.ParseInt(claims.UserID, 10, 64)
+	userID, err := uuid.Parse(claims.UserID)
 	if err != nil {
-		return 0, fmt.Errorf("invalid user id in claims: %w", err)
+		return uuid.Nil, ErrInvalidToken
 	}
 
 	return userID, nil

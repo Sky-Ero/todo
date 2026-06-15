@@ -8,6 +8,7 @@ import (
 	"time"
 	"todo-service/internal/platform/logger"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -30,14 +31,14 @@ func taskCacheKey(id int64) string {
 }
 
 // tasks:list:user:<userID>:v:<version_number>:status:<status>:limit:<limit>:offset:<offset>
-func taskListCacheKey(userID int64, version int, filter TaskFilter, page Page) string {
+func taskListCacheKey(userID uuid.UUID, version int, filter TaskFilter, page Page) string {
 	var status string
 	if filter.Status != nil {
 		status = filter.Status.String()
 	} else {
 		status = "any"
 	}
-	key := "tasks:list:user:" + strconv.FormatInt(userID, 10) +
+	key := "tasks:list:user:" + userID.String() +
 		":v:" + strconv.Itoa(version) +
 		":status:" + status +
 		":limit:" + strconv.Itoa(page.Limit) +
@@ -47,8 +48,8 @@ func taskListCacheKey(userID int64, version int, filter TaskFilter, page Page) s
 }
 
 // tasks:version:user:<userID>
-func userVersionCacheKey(userID int64) string {
-	return "tasks:version:user:" + strconv.FormatInt(userID, 10)
+func userVersionCacheKey(userID uuid.UUID) string {
+	return "tasks:version:user:" + userID.String()
 }
 
 type cachedList struct {

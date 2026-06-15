@@ -1,7 +1,9 @@
 package tasks
 
+import "github.com/google/uuid"
+
 type TaskFilter struct {
-	UserID int64
+	UserID uuid.UUID
 	Status *TaskStatus
 	Search string
 }

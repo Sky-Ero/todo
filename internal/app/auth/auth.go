@@ -1,10 +1,11 @@
-package app
+package auth
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,25 +13,22 @@ import (
 	"time"
 
 	"todo-service/internal/auth"
-	"todo-service/internal/platform/config"
+	"todo-service/internal/platform/grpcx"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
-	"todo-service/internal/platform/nats"
-	"todo-service/internal/platform/redis"
-	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/service"
-	"todo-service/internal/tasks"
 
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
 )
 
 type App struct {
-	cfg *config.Config
+	cfg *auth.Config
 }
 
-func New(cfg *config.Config, log *slog.Logger) *App {
+func New(cfg *auth.Config, log *slog.Logger) *App {
 
 	return &App{
 		cfg: cfg,
@@ -46,54 +44,24 @@ func (a *App) Run() error {
 	}
 	defer db.Close()
 
-	mongoClient, err := mongo.NewMongoClient(a.cfg.Mongo)
-	if err != nil {
-		return fmt.Errorf("failed to connect to MongoDB: %w", err)
-	}
-	defer func() {
-		mongoCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		mongoClient.Close(mongoCtx)
-	}()
-
-	redisClient := redis.NewRedisClient(&a.cfg.Redis)
-	defer redisClient.Close()
-
-	js := nats.NewJetStream(a.cfg.Nats)
-	defer js.Close()
-
 	userRepository := auth.NewCredRepository(db.Pool())
 	tokenRepository := auth.NewTokenRepository(db.Pool())
 
 	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
-	tokenSigner := jwt.NewHS256Signer(a.cfg.Auth.JWTSecret, a.cfg.Auth.JWTExpiration)
+	tokenSigner := jwt.NewHS256Signer(a.cfg.JWT.Secret, a.cfg.JWT.Expiration)
 
 	authService := auth.NewService(
 		userRepository,
 		tokenRepository,
 		hasher,
 		tokenSigner,
+		tokenSigner,
 	)
 
-	taskRepository := tasks.NewRepository(db.Pool())
-	cachedTaskRepository := tasks.NewCachedRepository(taskRepository, redisClient.RDB(), a.cfg.Cache.TTL)
-	taskService := tasks.NewService(cachedTaskRepository, time.Now)
-
-	noteRepository := tasks.NewNoteRepository(mongoClient.Database(a.cfg.Mongo.NotesDB))
-	noteService := tasks.NewNoteService(noteRepository, time.Now)
-
-	taskEventPublisher := tasks.NewEventPublisher(js.JetStream())
-
-	taskUseCase := tasks.NewUseCase(taskService, noteService, taskEventPublisher, time.Now)
-	taskHandler := tasks.NewHandler(taskUseCase)
-
 	checkers := map[string]service.Pinger{
-		"postgres":        db,
-		"mongodb":         mongoClient,
-		"redis":           redisClient,
-		"nats":            js,
-		"event_publisher": taskEventPublisher,
+		"postgres": db,
 	}
+
 	readyHandler := httpx.New(checkers)
 	authHandler := auth.NewHandler(authService)
 
@@ -104,25 +72,13 @@ func (a *App) Run() error {
 	r.Get("/healthz", readyHandler.Healthz)
 	r.Get("/readyz", readyHandler.Readyz)
 
-	r.Route("/api", func(r chi.Router) {
+	r.Post("/auth/register", authHandler.Register)
+	r.Post("/auth/login", authHandler.Login)
+	r.Post("/auth/refresh", authHandler.Refresh)
 
-		r.Post("/register", authHandler.Register)
-		r.Post("/login", authHandler.Login)
-		r.Post("/refresh", authHandler.Refresh)
-
-		r.Group(func(r chi.Router) {
-			r.Use(auth.Middleware(tokenSigner))
-
-			r.Post("/logout", authHandler.Logout)
-			r.Get("/tasks", taskHandler.ListTasks)
-			r.Get("/tasks/{id}", taskHandler.GetTaskByID)
-			r.Post("/tasks", taskHandler.CreateTask)
-			r.Patch("/tasks/{id}", taskHandler.UpdateTask)
-			r.Delete("/tasks/{id}", taskHandler.DeleteTask)
-
-			r.Post("/tasks/{id}/notes", taskHandler.AddNote)
-			r.Get("/tasks/{id}/notes", taskHandler.GetNotes)
-		})
+	r.Group(func(r chi.Router) {
+		r.Use(auth.VerifyViaPrivateKey(tokenSigner))
+		r.Post("/logout", authHandler.Logout)
 	})
 
 	srv := &http.Server{
@@ -141,6 +97,26 @@ func (a *App) Run() error {
 			serverErrors <- fmt.Errorf("listen and serve: %w", err)
 		}
 	}()
+
+	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", a.cfg.GRPC.Port))
+	if err != nil {
+		return fmt.Errorf("failed to listen on gRPC port: %w", err)
+	}
+
+	gRPCServer := grpc.NewServer(
+		grpcx.ServerOptionWithLogger(log),
+	)
+	auth.RegisterGRPCServer(gRPCServer, authService)
+
+	go func() {
+		log.Info("starting gRPC server", slog.Int("port", a.cfg.GRPC.Port))
+		if err := gRPCServer.Serve(lis); err != nil {
+			log.Error("failed to serve gRPC", slog.Int("port", a.cfg.GRPC.Port), slog.Any("error", err))
+			serverErrors <- fmt.Errorf("failed to serve gRPC: %w", err)
+		}
+	}()
+
+	log.Info("servers started")
 
 	shutdownSignal := make(chan os.Signal, 1)
 	signal.Notify(shutdownSignal, syscall.SIGINT, syscall.SIGTERM)

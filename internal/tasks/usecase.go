@@ -37,7 +37,7 @@ func NewUseCase(taskService TaskService, noteService NoteService, eventPub Event
 	return &UseCase{taskService: taskService, noteService: noteService, eventPub: eventPub, clock: clock}
 }
 
-func (u *UseCase) GetTaskByID(ctx context.Context, id, userID int64) (Task, []Note, error) {
+func (u *UseCase) GetTaskByID(ctx context.Context, id int64, userID uuid.UUID) (Task, []Note, error) {
 	task, err := u.taskService.GetByID(ctx, id)
 	if err != nil {
 		return Task{}, nil, err
@@ -127,7 +127,7 @@ func (u *UseCase) AddNote(ctx context.Context, params AddNoteParams) (Note, erro
 	return u.noteService.Add(ctx, params)
 }
 
-func (u *UseCase) GetNotesByTaskID(ctx context.Context, taskID, userID int64) ([]Note, error) {
+func (u *UseCase) GetNotesByTaskID(ctx context.Context, taskID int64, userID uuid.UUID) ([]Note, error) {
 	task, err := u.taskService.GetByID(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (u *UseCase) GetNotesByTaskID(ctx context.Context, taskID, userID int64) ([
 	return u.noteService.GetByTaskID(ctx, taskID)
 }
 
-func (u *UseCase) DeleteTask(ctx context.Context, id, userID int64) error {
+func (u *UseCase) DeleteTask(ctx context.Context, id int64, userID uuid.UUID) error {
 	task, err := u.taskService.GetByID(ctx, id)
 	if err != nil {
 		return err

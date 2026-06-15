@@ -7,6 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"todo-service/internal/platform/jwt"
+
+	"github.com/google/uuid"
 )
 
 type Hasher interface {
@@ -15,7 +19,11 @@ type Hasher interface {
 }
 
 type TokenSigner interface {
-	SignAccess(userID int64) (string, error)
+	SignAccess(userID uuid.UUID) (string, error)
+}
+
+type TokenVerifier interface {
+	VerifyToken(ctx context.Context, tokenStr string) (uuid.UUID, error)
 }
 
 type CredentialRepository interface {
@@ -24,21 +32,22 @@ type CredentialRepository interface {
 }
 
 type TokenRepository interface {
-	Save(ctx context.Context, userID int64, token string, expiresAt time.Time) error
-	GetOwner(ctx context.Context, token string) (int64, time.Time, error)
+	Save(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error
+	GetOwner(ctx context.Context, token string) (uuid.UUID, time.Time, error)
 	Delete(ctx context.Context, token string) error
-	DeleteByUserID(ctx context.Context, userID int64) error
+	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 }
 
 type service struct {
-	userRepo  CredentialRepository
-	tokenRepo TokenRepository
-	hasher    Hasher
-	signer    TokenSigner
+	userRepo      CredentialRepository
+	tokenRepo     TokenRepository
+	hasher        Hasher
+	tokenSigner   TokenSigner
+	tokenVerifier TokenVerifier
 }
 
-func NewService(userRepo CredentialRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner) *service {
-	return &service{userRepo: userRepo, tokenRepo: tokenRepo, hasher: hasher, signer: signer}
+func NewService(userRepo CredentialRepository, tokenRepo TokenRepository, hasher Hasher, signer TokenSigner, verifier TokenVerifier) *service {
+	return &service{userRepo: userRepo, tokenRepo: tokenRepo, hasher: hasher, tokenSigner: signer, tokenVerifier: verifier}
 }
 
 type RegisterParams struct {
@@ -94,7 +103,7 @@ func (s *service) Authenticate(ctx context.Context, email, password string) (Tok
 		return TokenPair{}, err
 	}
 
-	accessToken, err := s.signer.SignAccess(user.ID)
+	accessToken, err := s.tokenSigner.SignAccess(user.ID)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -130,7 +139,7 @@ func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, erro
 		return TokenPair{}, fmt.Errorf("saving new refresh token: %w", err)
 	}
 
-	accessToken, err := s.signer.SignAccess(userID)
+	accessToken, err := s.tokenSigner.SignAccess(userID)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("signing new access token: %w", err)
 	}
@@ -141,9 +150,24 @@ func (s *service) Refresh(ctx context.Context, oldToken string) (TokenPair, erro
 	}, nil
 }
 
-func (s *service) Logout(ctx context.Context, userID int64) error {
+func (s *service) Logout(ctx context.Context, userID uuid.UUID) error {
 	// TODO: add session management to allow invalidating specific sessions instead of all
 	return s.tokenRepo.DeleteByUserID(ctx, userID)
+}
+
+func (s *service) VerifyToken(ctx context.Context, jwtToken string) (uuid.UUID, error) {
+	userID, err := s.tokenVerifier.VerifyToken(ctx, jwtToken)
+	if err != nil {
+		switch {
+		case errors.Is(err, jwt.ErrTokenExpired):
+			return uuid.Nil, ErrTokenExpired
+		case errors.Is(err, jwt.ErrInvalidToken):
+			return uuid.Nil, ErrInvalidToken
+		default:
+			return uuid.Nil, err
+		}
+	}
+	return userID, nil
 }
 
 func generateRandomString(length int) (string, error) {

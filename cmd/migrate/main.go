@@ -2,6 +2,8 @@ package main
 
 import (
 	"database/sql"
+	"flag"
+	"io/fs"
 	"log"
 	"os"
 	"todo-service/internal/platform/config"
@@ -12,9 +14,26 @@ import (
 )
 
 func main() {
-	config := config.Load()
 
-	dsn := config.Postgres.DSN
+	var serviceName = flag.String("service", "", "Service name")
+	flag.Parse()
+
+	var fs fs.FS
+	switch *serviceName {
+	case "auth":
+		fs = migrations.AuthFS
+	case "tasks":
+		fs = migrations.TasksFS
+	default:
+		log.Fatalf("Unknown service name: %s", *serviceName)
+	}
+
+	cfg, err := config.Load[config.Postgres]("POSTGRES_")
+	if err != nil {
+		log.Fatalf("Could not load config: %v", err)
+	}
+
+	dsn := cfg.DSN
 
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
@@ -22,7 +41,7 @@ func main() {
 	}
 	defer db.Close()
 
-	goose.SetBaseFS(migrations.FS)
+	goose.SetBaseFS(fs)
 
 	if err := goose.SetDialect("postgres"); err != nil {
 		log.Fatalf("Could not set goose dialect: %v", err)

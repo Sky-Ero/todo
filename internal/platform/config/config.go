@@ -1,127 +1,48 @@
 package config
 
 import (
-	"os"
-	"strconv"
 	"time"
+
+	"github.com/caarlos0/env/v11"
 )
 
-type Config struct {
-	HTTP     HTTP
-	Postgres Postgres
-	Mongo    Mongo
-	Redis    Redis
-	Cache    Cache
-	Nats     Nats
-
-	Auth Auth
-	Log  Log
-}
-
 type HTTP struct {
-	Port         string
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
-	IdleTimeout  time.Duration
+	Port         string        `env:"PORT" envDefault:"8080"`
+	ReadTimeout  time.Duration `env:"READ_TIMEOUT" envDefault:"5s"`
+	WriteTimeout time.Duration `env:"WRITE_TIMEOUT" envDefault:"10s"`
+	IdleTimeout  time.Duration `env:"IDLE_TIMEOUT" envDefault:"15s"`
 }
 
 type Postgres struct {
-	DSN             string
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
+	DSN             string        `env:"DSN"`
+	MaxOpenConns    int           `env:"MAX_OPEN_CONNS" envDefault:"25"`
+	MaxIdleConns    int           `env:"MAX_IDLE_CONNS" envDefault:"25"`
+	ConnMaxLifetime time.Duration `env:"CONN_MAX_LIFETIME" envDefault:"5m"`
 }
 
 type Mongo struct {
-	URI     string
-	NotesDB string
+	URI     string `env:"URI" envDefault:"mongodb://mongo:27017"`
+	NotesDB string `env:"NOTES_DB" envDefault:"notes"`
 }
 
 type Redis struct {
-	Addr     string
-	Password string
-	DB       int
-}
-
-type Cache struct {
-	TTL time.Duration
+	Addr     string `env:"ADDR" envDefault:"redis:6379"`
+	Password string `env:"PASSWORD"`
+	DB       int    `env:"DB" envDefault:"0"`
 }
 
 type Nats struct {
-	URL string
-}
-
-type Auth struct {
-	JWTSecret     string
-	JWTExpiration time.Duration
+	URL string `env:"URL" envDefault:"nats://nats:4222"`
 }
 
 type Log struct {
-	Level  string
-	Format string
+	Level  string `env:"LEVEL"`
+	Format string `env:"FORMAT"`
 }
 
-func Load() *Config {
-	return &Config{
-		HTTP: HTTP{
-			Port:         getEnv("HTTP_PORT", "8080"),
-			ReadTimeout:  getEnvDuration("HTTP_READ_TIMEOUT", 5*time.Second),
-			WriteTimeout: getEnvDuration("HTTP_WRITE_TIMEOUT", 10*time.Second),
-			IdleTimeout:  getEnvDuration("HTTP_IDLE_TIMEOUT", 15*time.Second),
-		},
-		Postgres: Postgres{
-			DSN:             getEnv("POSTGRES_DSN", "postgres://postgres:password@localhost:5432/todo_db?sslmode=disable"),
-			MaxOpenConns:    getEnvInt("POSTGRES_MAX_OPEN_CONNS", 25),
-			MaxIdleConns:    getEnvInt("POSTGRES_MAX_IDLE_CONNS", 25),
-			ConnMaxLifetime: getEnvDuration("POSTGRES_CONN_MAX_LIFETIME", 5*time.Minute),
-		},
-		Mongo: Mongo{
-			URI:     getEnv("MONGO_URI", "mongodb://localhost:27017"),
-			NotesDB: getEnv("MONGO_NOTES_DB", "notes"),
-		},
-		Redis: Redis{
-			Addr:     getEnv("REDIS_ADDR", "todo_redis:6379"),
-			Password: getEnv("REDIS_PASSWORD", ""),
-			DB:       getEnvInt("REDIS_DB", 0),
-		},
-		Cache: Cache{
-			TTL: getEnvDuration("CACHE_TTL", 5*time.Minute),
-		},
-		Nats: Nats{
-			URL: getEnv("NATS_URL", "nats://localhost:4222"),
-		},
-		Auth: Auth{
-			JWTSecret:     getEnv("JWT_SECRET", "super_secret_key_change_me"),
-			JWTExpiration: getEnvDuration("JWT_EXPIRATION", 3600*time.Second),
-		},
-		Log: Log{
-			Level:  getEnv("LOG_LEVEL", "info"),
-			Format: getEnv("LOG_FORMAT", "json"),
-		},
+func Load[T any](prefix string) (T, error) {
+	opts := env.Options{
+		Prefix: prefix,
 	}
-}
-
-func getEnv(key, defaultValue string) string {
-	if value, exists := os.LookupEnv(key); exists {
-		return value
-	}
-	return defaultValue
-}
-
-func getEnvInt(key string, defaultValue int) int {
-	if value, exists := os.LookupEnv(key); exists {
-		if intValue, err := strconv.Atoi(value); err == nil {
-			return intValue
-		}
-	}
-	return defaultValue
-}
-
-func getEnvDuration(key string, defaultValue time.Duration) time.Duration {
-	if value, exists := os.LookupEnv(key); exists {
-		if duration, err := time.ParseDuration(value); err == nil {
-			return duration
-		}
-	}
-	return defaultValue
+	return env.ParseAsWithOptions[T](opts)
 }

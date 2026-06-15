@@ -1,6 +1,6 @@
 -- +goose Up
-CREATE TABLE IF NOT EXISTS users  (
-    id SERIAL PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS credentials  (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) UNIQUE NOT NULL,
     name VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -8,4 +8,4 @@ CREATE TABLE IF NOT EXISTS users  (
 );
 
 -- +goose Down
-DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS credentials;

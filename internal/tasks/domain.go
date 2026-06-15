@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -35,7 +37,7 @@ func (s TaskStatus) String() string {
 // We are doing anemic model here just because we don't have any complex business logic related to tasks yet.
 type Task struct {
 	ID          int64      `db:"id"`
-	UserID      int64      `db:"user_id"`
+	UserID      uuid.UUID  `db:"user_id"`
 	Title       string     `db:"title"`
 	Description string     `db:"description"`
 	Status      TaskStatus `db:"status"`
@@ -46,7 +48,7 @@ type Task struct {
 
 const maxTitleLength = 255
 
-func NewTask(userID int64, title, description string, deadline *time.Time) (Task, error) {
+func NewTask(userID uuid.UUID, title, description string, deadline *time.Time) (Task, error) {
 
 	task := Task{
 		UserID:      userID,
@@ -83,7 +85,7 @@ func (t Task) ValidateTask() error {
 type Note struct {
 	ID        string    `bson:"_id,omitempty"`
 	TaskID    int64     `bson:"task_id"`
-	AuthorID  int64     `bson:"author_id"`
+	AuthorID  uuid.UUID `bson:"author_id"`
 	Text      string    `bson:"text"`
 	Meta      any       `bson:"meta,omitempty"`
 	CreatedAt time.Time `bson:"created_at"`

@@ -3,6 +3,8 @@ package tasks
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type TaskRepository interface {
@@ -31,7 +33,7 @@ func (s *taskService) List(ctx context.Context, f TaskFilter, p Page) ([]Task, i
 }
 
 type CreateTaskParams struct {
-	UserID      int64
+	UserID      uuid.UUID
 	Title       string
 	Description string
 	Deadline    *time.Time
@@ -53,7 +55,7 @@ func (s *taskService) Create(ctx context.Context, params CreateTaskParams) (Task
 
 type UpdateTaskParams struct {
 	ID          int64
-	UserID      int64
+	UserID      uuid.UUID
 	Title       *string
 	Description *string
 	Status      *TaskStatus
@@ -119,7 +121,7 @@ func NewNoteService(repo NoteRepository, clock func() time.Time) *noteService {
 
 type AddNoteParams struct {
 	TaskID   int64
-	AuthorID int64
+	AuthorID uuid.UUID
 	Text     string
 }
 

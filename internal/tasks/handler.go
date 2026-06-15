@@ -11,6 +11,7 @@ import (
 	"todo-service/internal/platform/httpx"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 type Handler struct {
@@ -23,7 +24,7 @@ func NewHandler(useCase *UseCase) *Handler {
 
 type taskResponse struct {
 	ID          int64      `json:"id"`
-	UserID      int64      `json:"user_id"`
+	UserID      uuid.UUID  `json:"user_id"`
 	Title       string     `json:"title"`
 	Description string     `json:"description"`
 	Status      string     `json:"status"`
@@ -233,7 +234,7 @@ func (h *Handler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 type noteResponse struct {
 	ID        string    `json:"id"`
 	TaskID    int64     `json:"task_id"`
-	AuthorID  int64     `json:"author_id"`
+	AuthorID  uuid.UUID `json:"author_id"`
 	Text      string    `json:"text"`
 	CreatedAt time.Time `json:"created_at"`
 }

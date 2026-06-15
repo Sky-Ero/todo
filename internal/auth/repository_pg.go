@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +36,7 @@ func (r *pgRepo) Create(ctx context.Context, user *User) error {
 	}
 	defer tx.Rollback(ctx)
 
-	var userID int64
+	var userID uuid.UUID
 	err = tx.QueryRow(ctx, query, user.Email, user.Name, user.PasswordHash, user.CreatedAt).Scan(&userID)
 
 	user.ID = userID
@@ -73,7 +74,7 @@ func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 	return &user, err
 }
 
-func (r *pgRepo) Save(ctx context.Context, userID int64, token string, expiresAt time.Time) error {
+func (r *pgRepo) Save(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error {
 	query := `INSERT INTO refresh_tokens (user_id, token, expires_at)
 		VALUES ($1, $2, $3)`
 
@@ -81,8 +82,8 @@ func (r *pgRepo) Save(ctx context.Context, userID int64, token string, expiresAt
 	return err
 }
 
-func (r *pgRepo) GetOwner(ctx context.Context, token string) (int64, time.Time, error) {
-	var userID int64
+func (r *pgRepo) GetOwner(ctx context.Context, token string) (uuid.UUID, time.Time, error) {
+	var userID uuid.UUID
 	var expiresAt time.Time
 
 	err := r.db.QueryRow(ctx,
@@ -91,11 +92,11 @@ func (r *pgRepo) GetOwner(ctx context.Context, token string) (int64, time.Time, 
 	).Scan(&userID, &expiresAt)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, time.Time{}, fmt.Errorf("refresh token not found: %w", ErrSessionNotFound)
+		return uuid.Nil, time.Time{}, fmt.Errorf("refresh token not found: %w", ErrSessionNotFound)
 	}
 
 	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("getting refresh token owner: %w", err)
+		return uuid.Nil, time.Time{}, fmt.Errorf("getting refresh token owner: %w", err)
 	}
 
 	return userID, expiresAt, nil
@@ -106,7 +107,7 @@ func (r *pgRepo) Delete(ctx context.Context, token string) error {
 	return err
 }
 
-func (r *pgRepo) DeleteByUserID(ctx context.Context, userID int64) error {
+func (r *pgRepo) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
 	return err
 }
