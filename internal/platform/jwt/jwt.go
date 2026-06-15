@@ -26,10 +26,6 @@ func NewHS256Signer(secret string, duration time.Duration) *HS256Signer {
 	}
 }
 
-type contextKey string
-
-const userIDKey contextKey = "user_id"
-
 type UserClaims struct {
 	jwt.RegisteredClaims
 	UserID string `json:"user_id"`

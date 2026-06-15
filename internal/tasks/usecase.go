@@ -12,7 +12,7 @@ type TaskService interface {
 	Create(ctx context.Context, params CreateTaskParams) (Task, error)
 	GetByID(ctx context.Context, id int64) (Task, error)
 	List(ctx context.Context, f TaskFilter, p Page) ([]Task, int, error)
-	Update(ctx context.Context, params UpdateTaskParams) (newTask Task, oldTask Task, err error)
+	Update(ctx context.Context, params UpdateTaskParams) (oldTask Task, newTask Task, err error)
 	Delete(ctx context.Context, id int64) error
 }
 
