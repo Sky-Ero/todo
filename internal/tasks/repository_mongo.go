@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -55,4 +56,27 @@ func (r *mongoNoteRepository) GetByTaskID(ctx context.Context, taskID int64) ([]
 func (r *mongoNoteRepository) DeleteByTaskID(ctx context.Context, taskID int64) error {
 	_, err := r.coll.DeleteMany(ctx, bson.M{"task_id": taskID})
 	return err
+}
+
+func (r *mongoNoteRepository) GetByID(ctx context.Context, noteID string) (Note, error) {
+	var note Note
+	err := r.coll.FindOne(ctx, bson.M{"_id": noteID}).Decode(&note)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return Note{}, ErrNoteNotFound
+	}
+	if err != nil {
+		return Note{}, err
+	}
+	return note, nil
+}
+
+func (r *mongoNoteRepository) DeleteByID(ctx context.Context, noteID string) error {
+	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": noteID})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return ErrNoteNotFound
+	}
+	return nil
 }

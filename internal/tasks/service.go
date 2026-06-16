@@ -106,7 +106,9 @@ func (s *taskService) Delete(ctx context.Context, id int64) error {
 
 type NoteRepository interface {
 	Create(ctx context.Context, note Note) (Note, error)
+	GetByID(ctx context.Context, noteID string) (Note, error)
 	GetByTaskID(ctx context.Context, taskID int64) ([]Note, error)
+	DeleteByID(ctx context.Context, noteID string) error
 	DeleteByTaskID(ctx context.Context, taskID int64) error
 }
 
@@ -131,8 +133,16 @@ func (s *noteService) Add(ctx context.Context, p AddNoteParams) (Note, error) {
 	return s.repo.Create(ctx, note)
 }
 
+func (s *noteService) GetByID(ctx context.Context, noteID string) (Note, error) {
+	return s.repo.GetByID(ctx, noteID)
+}
+
 func (s *noteService) GetByTaskID(ctx context.Context, taskID int64) ([]Note, error) {
 	return s.repo.GetByTaskID(ctx, taskID)
+}
+
+func (s *noteService) Delete(ctx context.Context, noteID string) error {
+	return s.repo.DeleteByID(ctx, noteID)
 }
 
 func (s *noteService) DeleteByTaskID(ctx context.Context, taskID int64) error {

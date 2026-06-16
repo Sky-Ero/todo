@@ -118,6 +118,7 @@ func (a *App) runApp(ctx context.Context, log *slog.Logger) error {
 
 		r.Post("/tasks/{id}/notes", taskHandler.AddNote)
 		r.Get("/tasks/{id}/notes", taskHandler.GetNotes)
+		r.Delete("/notes/{noteId}", taskHandler.DeleteNote)
 	})
 
 	var g run.Group

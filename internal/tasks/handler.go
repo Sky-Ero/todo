@@ -321,6 +321,27 @@ func (h *Handler) AddNote(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(noteToResponse(note))
 }
 
+func (h *Handler) DeleteNote(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
+		return
+	}
+
+	noteID := chi.URLParam(r, "noteId")
+	if noteID == "" {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid note id"})
+		return
+	}
+
+	if err := h.useCase.DeleteNote(r.Context(), noteID, userID); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	ctxerr.SetErr(r.Context(), err)
@@ -331,6 +352,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		// If it's an httpx.Error, we already have the status code and message set
 	case errors.Is(err, ErrTaskNotFound):
 		he = httpx.Error{Status: http.StatusNotFound, Msg: "task not found"}
+	case errors.Is(err, ErrNoteNotFound):
+		he = httpx.Error{Status: http.StatusNotFound, Msg: "note not found"}
 	case errors.Is(err, ErrInvalidTitle), errors.Is(err, ErrInvalidTaskStatus):
 		he = httpx.Error{Status: http.StatusBadRequest, Msg: "validation error"}
 

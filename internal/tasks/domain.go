@@ -10,6 +10,7 @@ import (
 
 var (
 	ErrTaskNotFound      = errors.New("task not found")
+	ErrNoteNotFound      = errors.New("note not found")
 	ErrInvalidTitle      = errors.New("invalid title")
 	ErrInvalidTaskStatus = errors.New("invalid task status")
 )

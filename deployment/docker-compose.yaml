@@ -117,7 +117,7 @@ services:
     container_name: todo_tasks
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.tasks.rule=Host(`localhost`) && PathPrefix(`/api/tasks`)"
+      - "traefik.http.routers.tasks.rule=Host(`localhost`) && (PathPrefix(`/api/tasks`) || PathPrefix(`/api/notes`))"
       - "traefik.http.routers.tasks.entrypoints=web"
       - "traefik.http.services.tasks.loadbalancer.server.port=8080"
       - "traefik.http.routers.tasks.middlewares=strip-api@file"

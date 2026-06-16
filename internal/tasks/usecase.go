@@ -18,7 +18,9 @@ type TaskService interface {
 
 type NoteService interface {
 	Add(ctx context.Context, p AddNoteParams) (Note, error)
+	GetByID(ctx context.Context, noteID string) (Note, error)
 	GetByTaskID(ctx context.Context, taskID int64) ([]Note, error)
+	Delete(ctx context.Context, noteID string) error
 	DeleteByTaskID(ctx context.Context, taskID int64) error
 }
 
@@ -125,6 +127,19 @@ func (u *UseCase) AddNote(ctx context.Context, params AddNoteParams) (Note, erro
 	}
 
 	return u.noteService.Add(ctx, params)
+}
+
+func (u *UseCase) DeleteNote(ctx context.Context, noteID string, userID uuid.UUID) error {
+	note, err := u.noteService.GetByID(ctx, noteID)
+	if err != nil {
+		return err
+	}
+
+	if note.AuthorID != userID {
+		return ErrNoteNotFound
+	}
+
+	return u.noteService.Delete(ctx, noteID)
 }
 
 func (u *UseCase) GetNotesByTaskID(ctx context.Context, taskID int64, userID uuid.UUID) ([]Note, error) {
