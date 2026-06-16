@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
+//go:generate go tool mockgen -source=usecase.go -destination=mock_usecase_test.go -package=tasks
+
 type TaskService interface {
 	Create(ctx context.Context, params CreateTaskParams) (Task, error)
 	GetByID(ctx context.Context, id int64) (Task, error)

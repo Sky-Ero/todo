@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
+//go:generate go tool mockgen -source=deadline_watcher.go -destination=mock_deadline_watcher_test.go -package=tasks
+
 type DeadlineWatcherRepo interface {
 	GetActiveTasksWithinDeadline(ctx context.Context, now time.Time, within time.Duration) ([]Task, error)
 	UpdateDeadlineNotified(ctx context.Context, taskIDs ...int64) error
