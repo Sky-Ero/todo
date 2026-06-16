@@ -13,11 +13,11 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-type jetStream struct {
+type JetStream struct {
 	js jetstream.JetStream
 }
 
-func NewJetStream(cfg config.Nats) *jetStream {
+func NewJetStream(cfg config.Nats) *JetStream {
 	nc, err := nats.Connect(cfg.URL)
 	if err != nil {
 		log.Fatalf("failed to connect to NATS: %v", err)
@@ -27,15 +27,15 @@ func NewJetStream(cfg config.Nats) *jetStream {
 		log.Fatalf("failed to get JetStream context: %v", err)
 	}
 
-	return &jetStream{js: js}
+	return &JetStream{js: js}
 }
 
-func (j *jetStream) Publish(ctx context.Context, subject string, data []byte) error {
+func (j *JetStream) Publish(ctx context.Context, subject string, data []byte) error {
 	_, err := j.js.Publish(ctx, subject, data)
 	return err
 }
 
-func (j *jetStream) Subscribe(ctx context.Context, log *slog.Logger, stream, durable, subject string, handler jetstream.MessageHandler) (jetstream.ConsumeContext, error) {
+func (j *JetStream) Subscribe(ctx context.Context, log *slog.Logger, stream, durable, subject string, handler jetstream.MessageHandler) (jetstream.ConsumeContext, error) {
 	cons, err := j.js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
 		Durable:       durable,
 		FilterSubject: subject,
@@ -58,11 +58,11 @@ func (j *jetStream) Subscribe(ctx context.Context, log *slog.Logger, stream, dur
 	return consumeCtx, nil
 }
 
-func (j *jetStream) Close() {
+func (j *JetStream) Close() {
 	j.js.Conn().Close()
 }
 
-func (j *jetStream) Ping() error {
+func (j *JetStream) Ping() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	acc, err := j.js.AccountInfo(ctx)
@@ -79,6 +79,6 @@ func (j *jetStream) Ping() error {
 	return nil
 }
 
-func (j *jetStream) JetStream() jetstream.JetStream {
+func (j *JetStream) JetStream() jetstream.JetStream {
 	return j.js
 }

@@ -13,7 +13,11 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-const streamName = "TASKS"
+const StreamName = "TASKS"
+
+const dedupWindow = 5 * time.Minute
+
+const SubjectAll = "tasks.*"
 
 type EventType string
 
@@ -21,6 +25,8 @@ const (
 	EventTaskCreated       EventType = "tasks.created"
 	EventTaskStatusChanged EventType = "tasks.status_changed"
 	EventTaskDeleted       EventType = "tasks.deleted"
+
+	EventTaskDeadlineApproaching EventType = "tasks.deadline_approaching"
 )
 
 func (e EventType) String() string {
@@ -55,7 +61,8 @@ func (p *eventPublisher) Publish(ctx context.Context, event TaskEvent) error {
 	}
 
 	logger.Debug(ctx, "publishing event", "subject", subject, "event_id", event.ID, "task_id", event.TaskID)
-	_, err = p.js.Publish(ctx, subject, data)
+	// jetstream.WithMsgID enables publish deduplication within the stream's dedup window.
+	_, err = p.js.Publish(ctx, subject, data, jetstream.WithMsgID(event.ID.String()))
 	if err != nil {
 		return err
 	}
@@ -65,9 +72,13 @@ func (p *eventPublisher) Publish(ctx context.Context, event TaskEvent) error {
 
 func NewEventPublisher(js jetstream.JetStream) *eventPublisher {
 	cfg := jetstream.StreamConfig{
-		Name:     streamName,
-		Subjects: []string{"tasks.*"},   // маска топиков для отслеживания
-		Storage:  jetstream.FileStorage, // Храним на диске (FileStorage) или в ОЗУ (MemoryStorage)
+		Name:     StreamName,
+		Subjects: []string{SubjectAll},
+		Storage:  jetstream.FileStorage,
+		// Window for Nats-Msg-Id deduplication. Must comfortably exceed the
+		// deadline watcher's check interval so a replayed event (same msg-id)
+		// is still deduped on the next tick.
+		Duplicates: dedupWindow,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -85,18 +96,18 @@ func NewEventPublisher(js jetstream.JetStream) *eventPublisher {
 func (p *eventPublisher) Ping() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	stream, err := p.js.Stream(ctx, streamName)
+	stream, err := p.js.Stream(ctx, StreamName)
 
 	if err != nil {
 		if errors.Is(err, jetstream.ErrStreamNotFound) {
-			return fmt.Errorf("stream '%s' not found on the server", streamName)
+			return fmt.Errorf("stream '%s' not found on the server", StreamName)
 		}
-		return fmt.Errorf("failed to contact stream '%s': %w", streamName, err)
+		return fmt.Errorf("failed to contact stream '%s': %w", StreamName, err)
 	}
 
 	_, err = stream.Info(ctx)
 	if err != nil {
-		return fmt.Errorf("stream '%s' exists, but failed to retrieve info: %w", streamName, err)
+		return fmt.Errorf("stream '%s' exists, but failed to retrieve info: %w", StreamName, err)
 	}
 
 	return nil
