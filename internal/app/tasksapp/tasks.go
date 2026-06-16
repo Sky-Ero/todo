@@ -2,12 +2,8 @@ package tasksapp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"os/signal"
-	"syscall"
 	"time"
 
 	authv1 "todo-service/gen/go/auth/v1"
@@ -20,6 +16,7 @@ import (
 	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/mongo"
 	"todo-service/internal/platform/repository/postgres"
+	"todo-service/internal/platform/run"
 	"todo-service/internal/tasks"
 
 	"github.com/go-chi/chi/v5"
@@ -35,11 +32,8 @@ func New(cfg *tasks.Config) *App {
 	return &App{cfg: cfg}
 }
 
-func (a *App) Run() error {
+func (a *App) Run(ctx context.Context) error {
 	log := logger.NewLogger(a.cfg.Log)
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	log.Info("starting tasks service", slog.String("mode", string(a.cfg.Mode)))
 
@@ -126,13 +120,16 @@ func (a *App) runApp(ctx context.Context, log *slog.Logger) error {
 		r.Get("/tasks/{id}/notes", taskHandler.GetNotes)
 	})
 
-	return a.serveHTTP(ctx, log, r)
+	var g run.Group
+	g.Add("http", func(ctx context.Context) error {
+		return httpx.Serve(ctx, log, a.cfg.HTTP, r)
+	})
+	return g.Run(ctx)
 }
 
+// runDeadlineWatcher periodically scans for tasks with an approaching deadline
+// and publishes events. It only needs Postgres and NATS, plus a health server.
 func (a *App) runDeadlineWatcher(ctx context.Context, log *slog.Logger) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
 	db, err := postgres.New(&a.cfg.Postgres)
 	if err != nil {
 		return fmt.Errorf("failed to connect to Postgres: %w", err)
@@ -157,48 +154,13 @@ func (a *App) runDeadlineWatcher(ctx context.Context, log *slog.Logger) error {
 	r.Get("/readyz", readyHandler.Readyz)
 
 	dw := tasks.NewDeadlineWatcher(taskRepository, taskEventPublisher, a.cfg.DeadlineWatchers, time.Now, log)
-	go func() {
-		if err := dw.Start(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			log.Error("deadline watcher failed", slog.Any("error", err))
-			cancel()
-		}
-	}()
 
-	return a.serveHTTP(ctx, log, r)
-}
-
-func (a *App) serveHTTP(ctx context.Context, log *slog.Logger, handler http.Handler) error {
-	srv := &http.Server{
-		Addr:         ":" + a.cfg.HTTP.Port,
-		Handler:      handler,
-		ReadTimeout:  a.cfg.HTTP.ReadTimeout,
-		WriteTimeout: a.cfg.HTTP.WriteTimeout,
-		IdleTimeout:  a.cfg.HTTP.IdleTimeout,
-	}
-
-	serverErr := make(chan error, 1)
-	go func() {
-		log.Info("starting HTTP server", slog.String("port", a.cfg.HTTP.Port))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErr <- fmt.Errorf("listen and serve: %w", err)
-		}
-	}()
-
-	select {
-	case err := <-serverErr:
-		return err
-	case <-ctx.Done():
-		log.Info("shutdown signal received")
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		if err := srv.Close(); err != nil {
-			return fmt.Errorf("forced server close: %w", err)
-		}
-	}
-
-	log.Info("server gracefully stopped")
-	return nil
+	var g run.Group
+	g.Add("http", func(ctx context.Context) error {
+		return httpx.Serve(ctx, log, a.cfg.HTTP, r)
+	})
+	g.Add("deadline-watcher", func(ctx context.Context) error {
+		return dw.Start(ctx)
+	})
+	return g.Run(ctx)
 }

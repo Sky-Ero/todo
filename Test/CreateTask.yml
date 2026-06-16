@@ -12,7 +12,8 @@ http:
       {
         "title": "Купить продукты",
         "description": "Молоко, сыр, хлеб",
-        "deadline": "2026-06-15T18:00:00Z"
+        "deadline": "{{$isoTimestamp}}",
+        "status": "in_progress"
       }
   auth: inherit
 

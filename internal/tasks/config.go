@@ -13,6 +13,13 @@ type Cache struct {
 	TTL time.Duration `env:"TTL"`
 }
 
+type Mode string
+
+const (
+	ModeApp             Mode = "APP"
+	ModeDeadlineWatcher Mode = "DEADLINE_WATCHER"
+)
+
 type Config struct {
 	HTTP     config.HTTP     `envPrefix:"HTTP_"`
 	Postgres config.Postgres `envPrefix:"POSTGRES_"`
@@ -20,6 +27,9 @@ type Config struct {
 	Redis    config.Redis    `envPrefix:"REDIS_"`
 	Nats     config.Nats     `envPrefix:"NATS_"`
 	Log      config.Log      `envPrefix:"LOG_"`
+
+	Mode             Mode                  `env:"MODE" envDefault:"APP"`
+	DeadlineWatchers DeadlineWatcherConfig `envPrefix:"DEADLINE_WATCHER_"`
 
 	Auth  Auth  `envPrefix:"AUTH_"`
 	Cache Cache `envPrefix:"CACHE_"`

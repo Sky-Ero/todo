@@ -1,0 +1,39 @@
+info:
+  name: CreateTaskWithCloseDeadline
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{host}}/tasks"
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Купить продукты",
+        "description": "Молоко, сыр, хлеб",
+        "deadline": "{{$closeDeadline}}",
+        "status": "in_progress"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const now = Date.Now()
+        const dateWithinHour = Date.parse(now + (1*60*60*1000))
+
+        bru.setVar("closeDeadline", dateWithinHour.toISOString());
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data.id) {
+            bru.setVar("currentTaskId", data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
