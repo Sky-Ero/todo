@@ -40,6 +40,26 @@ func (r *pgRepo) Create(ctx context.Context, user *User) error {
 	return nil
 }
 
+func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
+	query := `SELECT id, email, name, password_hash, created_at
+		FROM credentials
+		WHERE id = $1`
+
+	rows, err := r.db.Query(ctx, query, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	user, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+
+	return &user, err
+}
+
 func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 
 	query := `SELECT id, email, name, password_hash, created_at

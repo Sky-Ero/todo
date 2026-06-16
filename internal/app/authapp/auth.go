@@ -11,6 +11,7 @@ import (
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/run"
 
@@ -39,15 +40,20 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	defer db.Close()
 
+	redisClient := redis.NewRedisClient(&a.cfg.Redis)
+	defer redisClient.Close()
+
 	repo := auth.NewRepository(db.Pool())
 	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
 	tokenSigner := jwt.NewHS256Signer(a.cfg.JWT.Secret, a.cfg.JWT.Expiration)
 	authService := auth.NewService(repo, repo, hasher, tokenSigner, tokenSigner)
+	profileService := auth.NewProfileService(repo, redisClient.RDB(), a.cfg.Cache.TTL)
 
 	readyHandler := httpx.New(map[string]health.Pinger{
 		"postgres": db,
+		"redis":    redisClient,
 	})
-	authHandler := auth.NewHandler(authService)
+	authHandler := auth.NewHandler(authService, profileService)
 
 	r := chi.NewRouter()
 	r.Use(httpx.Logging(log))
@@ -58,6 +64,7 @@ func (a *App) Run(ctx context.Context) error {
 	r.Post("/auth/refresh", authHandler.Refresh)
 	r.Group(func(r chi.Router) {
 		r.Use(auth.Verify(tokenSigner))
+		r.Get("/auth/me", authHandler.Me)
 		r.Post("/auth/logout", authHandler.Logout)
 	})
 

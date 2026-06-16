@@ -87,6 +87,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
       migrator-auth:
         condition: service_completed_successfully
     healthcheck:

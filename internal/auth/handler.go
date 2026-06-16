@@ -12,10 +12,28 @@ import (
 
 type Handler struct {
 	service *service
+	profile *ProfileService
 }
 
-func NewHandler(service *service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *service, profile *ProfileService) *Handler {
+	return &Handler{service: service, profile: profile}
+}
+
+func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
+	userID, ok := UserIDFromContext(r.Context())
+	if !ok {
+		h.writeError(w, r, httpx.Error{Status: http.StatusUnauthorized, Msg: "unauthorized"})
+		return
+	}
+
+	profile, err := h.profile.Get(r.Context(), userID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(profile)
 }
 
 type registerRequest struct {
@@ -140,6 +158,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		he = httpx.Error{Status: http.StatusBadRequest, Msg: "validation error"}
 	case errors.Is(err, ErrEmailExists):
 		he = httpx.Error{Status: http.StatusConflict, Msg: "email already exists"}
+	case errors.Is(err, ErrUserNotFound):
+		he = httpx.Error{Status: http.StatusNotFound, Msg: "user not found"}
 	case errors.Is(err, ErrInvalidCredentials):
 		he = httpx.Error{Status: http.StatusUnauthorized, Msg: "invalid email or password"}
 	case errors.Is(err, ErrSessionNotFound):
