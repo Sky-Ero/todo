@@ -17,7 +17,7 @@ http:
       {
         "title": "Купить молоко {{currentTaskId}}",
         "description": "Пойти в магазин и купить молоко",
-        "status": "todo"
+        "status": "in_progress"
       }
   auth: inherit
 

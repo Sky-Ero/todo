@@ -2,37 +2,30 @@ package main
 
 import (
 	"context"
+	"log"
+	"log/slog"
+	"os"
 	"os/signal"
 	"syscall"
+
 	"todo-service/internal/app/notifierapp"
 	"todo-service/internal/notifier"
 	"todo-service/internal/platform/config"
-	"todo-service/internal/platform/logger"
 )
 
 func main() {
 	cfg, err := config.Load[notifier.Config]("")
-
 	if err != nil {
-		panic(err)
+		log.Fatalf("Failed to load config: %v", err)
 	}
 
-	app := notifierapp.New(&cfg)
-	logger := logger.NewLogger(cfg.Log)
+	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	logger.Info("Starting notifier")
-
-	go func() {
-		if err := app.Run(ctx); err != nil {
-			logger.Error("Failed to run notifier", "error", err)
-		}
-	}()
-
-	<-ctx.Done()
-
-	logger.Info("Notifier stopped")
-
+	if err := notifierapp.New(&cfg).Run(ctx); err != nil {
+		log.Error("application error", slog.Any("error", err))
+		os.Exit(1)
+	}
 }
