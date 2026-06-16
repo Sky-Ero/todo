@@ -58,7 +58,7 @@ func (a *App) Run(ctx context.Context) error {
 	r.Post("/auth/refresh", authHandler.Refresh)
 	r.Group(func(r chi.Router) {
 		r.Use(auth.Verify(tokenSigner))
-		r.Post("/logout", authHandler.Logout)
+		r.Post("/auth/logout", authHandler.Logout)
 	})
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", a.cfg.GRPC.Port))
