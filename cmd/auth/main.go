@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"log"
 	"log/slog"
 	"os"
-	"todo-service/internal/auth"
-	"todo-service/internal/platform/config"
+	"os/signal"
+	"syscall"
 
 	"todo-service/internal/app/authapp"
+	"todo-service/internal/auth"
+	"todo-service/internal/platform/config"
 )
 
 func main() {
@@ -18,8 +21,10 @@ func main() {
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	app := authapp.New(&cfg)
-	if err := app.Run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := authapp.New(&cfg).Run(ctx); err != nil {
 		log.Error("application error", slog.Any("error", err))
 		os.Exit(1)
 	}
