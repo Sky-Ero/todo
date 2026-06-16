@@ -150,6 +150,34 @@ services:
       timeout: 1s
       retries: 30
 
+  tasks-deadline-watcher:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    container_name: todo_tasks_deadline_watcher
+    volumes:
+      - ../:/app
+      - /app/tmp
+    env_file:
+      - ../.env.local
+    environment:
+      SERVICE_NAME: tasks
+      POSTGRES_DSN: "postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable"
+      MODE: "DEADLINE_WATCHER"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      migrator-tasks:
+        condition: service_completed_successfully
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1
+      interval: 10s
+      timeout: 1s
+      retries: 30
+
   migrator-tasks:
     build:
       context: ..
@@ -164,6 +192,23 @@ services:
       postgres:
         condition: service_healthy
 
+  notifier:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - ../.env.local
+    volumes:
+      - ../:/app
+      - /app/tmp
+    environment:
+      SERVICE_NAME: notifier
+    depends_on:
+      nats:
+        condition: service_started
+      tasks:
+        condition: service_healthy
 volumes:
   pgdata:
   mongodata:
