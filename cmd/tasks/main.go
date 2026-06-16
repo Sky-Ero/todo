@@ -24,6 +24,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// A second signal during graceful shutdown forces an immediate exit.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+
 	if err := tasksapp.New(&cfg).Run(ctx); err != nil {
 		log.Error("application error", slog.Any("error", err))
 		os.Exit(1)
