@@ -14,6 +14,7 @@ type Profile struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`
+	IsAdmin   bool      `json:"is_admin"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -54,6 +55,7 @@ func (s *ProfileService) Get(ctx context.Context, userID uuid.UUID) (Profile, er
 		ID:        user.ID,
 		Name:      user.Name,
 		Email:     user.Email,
+		IsAdmin:   user.IsAdmin,
 		CreatedAt: user.CreatedAt,
 	}
 

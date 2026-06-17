@@ -41,7 +41,7 @@ func (r *pgRepo) Create(ctx context.Context, user *User) error {
 }
 
 func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
-	query := `SELECT id, email, name, password_hash, created_at
+	query := `SELECT id, email, name, password_hash, is_admin, created_at
 		FROM credentials
 		WHERE id = $1`
 
@@ -62,7 +62,7 @@ func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
 
 func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 
-	query := `SELECT id, email, name, password_hash, created_at
+	query := `SELECT id, email, name, password_hash, is_admin, created_at
 		FROM credentials
 		WHERE email = $1`
 
