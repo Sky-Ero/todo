@@ -66,6 +66,11 @@ func (a *App) Run(ctx context.Context) error {
 		r.Use(auth.Verify(tokenSigner))
 		r.Get("/auth/me", authHandler.Me)
 		r.Post("/auth/logout", authHandler.Logout)
+
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireAdmin(profileService))
+			r.Get("/auth/users/{id}", authHandler.GetUser)
+		})
 	})
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", a.cfg.GRPC.Port))

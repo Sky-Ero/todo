@@ -43,3 +43,34 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
 	id, ok := ctx.Value(userIDKey).(uuid.UUID)
 	return id, ok
 }
+
+type adminChecker interface {
+	Get(ctx context.Context, userID uuid.UUID) (Profile, error)
+}
+
+// RequireAdmin gates a route to admin users. It must run after Verify, which
+// puts the caller's id in the context. A non-admin caller gets 403 (the route
+// exists, they just aren't allowed) — unlike owned resources, which 404.
+func RequireAdmin(checker adminChecker) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			userID, ok := UserIDFromContext(r.Context())
+			if !ok {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			profile, err := checker.Get(r.Context(), userID)
+			if err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			if !profile.IsAdmin {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}

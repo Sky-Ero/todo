@@ -8,6 +8,9 @@ import (
 	"todo-service/internal/platform/ctxerr"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/logger"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 type Handler struct {
@@ -27,6 +30,23 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	}
 
 	profile, err := h.profile.Get(r.Context(), userID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(profile)
+}
+
+func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		h.writeError(w, r, httpx.Error{Status: http.StatusBadRequest, Msg: "invalid user id"})
+		return
+	}
+
+	profile, err := h.profile.Get(r.Context(), id)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
