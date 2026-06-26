@@ -35,7 +35,7 @@ make up                           # = cd deployment && docker compose up -d
 
 Миграции применяются автоматически при старте (сервисы ждут завершения мигратора). Вручную - `make migrate service=auth` / `make migrate service=tasks`.
 
-API доступно через gateway на `http://localhost`. Тесты - `make test`.
+API доступно через gateway на `http://localhost`. Юнит-тесты - `make test`, интеграционные на testcontainers (поднимают Postgres/Mongo/Redis в Docker) - `make test-integration`.
 
 ## Переменные окружения
 
@@ -107,8 +107,9 @@ chi (роутер), pgx (Postgres), mongo-driver, go-redis, nats.go/jetstream, g
 
 - Назначение админа - пока только руками в БД (`UPDATE credentials SET is_admin =
   true WHERE email = ...`); бутстрап-эндпоинта/сидов нет.
-- Тесты - юниты на бизнес-логику (usecase, домен, jwt, воркер, ролевой гейт).
-  Не хватает интеграционных на репозитории и кеш - напрашивается testcontainers.
+- Тесты - юниты на бизнес-логику (usecase, домен, jwt, воркер, ролевой гейт) и
+  интеграционные на testcontainers (репозитории Postgres/Mongo и кеш в Redis).
+  Не хватает e2e через gateway.
 - Обновление профиля с явной инвалидацией кеша (сейчас профиль read-only, живёт
   на TTL).
 - Доставка событий - at-least-once с дедупом; полноценный transactional outbox

@@ -22,6 +22,9 @@ logs-tasks:
 test:
 	go test ./...
 
+test-integration:
+	go test -tags=integration ./...
+
 generate:
 	go generate ./...
 
