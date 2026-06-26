@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -54,6 +55,42 @@ var (
 		},
 		[]string{"cache", "result"},
 	)
+
+	watcherTickDuration = promauto.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "deadline_watcher_tick_duration_seconds",
+			Help:    "Duration of a single deadline watcher scan tick.",
+			Buckets: prometheus.DefBuckets,
+		},
+	)
+	watcherTasksProcessed = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "deadline_watcher_tasks_processed_total",
+			Help: "Total tasks found within their deadline window by the watcher.",
+		},
+	)
+	watcherEventsPublished = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "deadline_watcher_events_published_total",
+			Help: "Deadline events published to NATS by result (ok/error).",
+		},
+		[]string{"result"},
+	)
+
+	natsConsumed = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "nats_messages_consumed_total",
+			Help: "Messages consumed from NATS by result (ok/error).",
+		},
+		[]string{"status"},
+	)
+	natsProcessingLag = promauto.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "nats_processing_lag_seconds",
+			Help:    "Lag between an event's timestamp and the moment it was consumed.",
+			Buckets: prometheus.DefBuckets,
+		},
+	)
 )
 
 func Handler() http.Handler { return promhttp.Handler() }
@@ -88,6 +125,47 @@ func GRPCUnaryInterceptor(service string) grpc.UnaryServerInterceptor {
 
 func CacheHit(cache string)  { cacheRequests.WithLabelValues(cache, "hit").Inc() }
 func CacheMiss(cache string) { cacheRequests.WithLabelValues(cache, "miss").Inc() }
+
+func WatcherTick(d time.Duration) { watcherTickDuration.Observe(d.Seconds()) }
+func WatcherTasksProcessed(n int) { watcherTasksProcessed.Add(float64(n)) }
+func WatcherEventPublished(err error) {
+	watcherEventsPublished.WithLabelValues(result(err)).Inc()
+}
+
+func NATSConsumed(err error)            { natsConsumed.WithLabelValues(result(err)).Inc() }
+func NATSProcessingLag(d time.Duration) { natsProcessingLag.Observe(d.Seconds()) }
+
+func result(err error) string {
+	if err != nil {
+		return "error"
+	}
+	return "ok"
+}
+
+// RegisterDBPool exposes pgx pool stats as gauges scraped live via Stat().
+func RegisterDBPool(service string, pool *pgxpool.Pool) {
+	labels := prometheus.Labels{"service": service}
+	promauto.NewGaugeFunc(prometheus.GaugeOpts{
+		Name:        "pgx_pool_total_conns",
+		Help:        "Total connections currently in the pgx pool.",
+		ConstLabels: labels,
+	}, func() float64 { return float64(pool.Stat().TotalConns()) })
+	promauto.NewGaugeFunc(prometheus.GaugeOpts{
+		Name:        "pgx_pool_acquired_conns",
+		Help:        "Connections currently in use.",
+		ConstLabels: labels,
+	}, func() float64 { return float64(pool.Stat().AcquiredConns()) })
+	promauto.NewGaugeFunc(prometheus.GaugeOpts{
+		Name:        "pgx_pool_idle_conns",
+		Help:        "Idle connections in the pgx pool.",
+		ConstLabels: labels,
+	}, func() float64 { return float64(pool.Stat().IdleConns()) })
+	promauto.NewGaugeFunc(prometheus.GaugeOpts{
+		Name:        "pgx_pool_max_conns",
+		Help:        "Configured maximum connections for the pgx pool.",
+		ConstLabels: labels,
+	}, func() float64 { return float64(pool.Stat().MaxConns()) })
+}
 
 type statusRecorder struct {
 	http.ResponseWriter

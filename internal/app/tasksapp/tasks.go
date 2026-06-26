@@ -56,6 +56,7 @@ func (a *App) runApp(ctx context.Context, log *slog.Logger) error {
 		return fmt.Errorf("failed to connect to Postgres: %w", err)
 	}
 	defer db.Close()
+	metrics.RegisterDBPool("tasks", db.Pool())
 
 	mongoClient, err := mongo.NewMongoClient(a.cfg.Mongo)
 	if err != nil {
@@ -139,6 +140,7 @@ func (a *App) runDeadlineWatcher(ctx context.Context, log *slog.Logger) error {
 		return fmt.Errorf("failed to connect to Postgres: %w", err)
 	}
 	defer db.Close()
+	metrics.RegisterDBPool("tasks-watcher", db.Pool())
 
 	js := nats.NewJetStream(a.cfg.Nats)
 	defer js.Close()

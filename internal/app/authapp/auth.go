@@ -40,6 +40,7 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to Postgres: %w", err)
 	}
 	defer db.Close()
+	metrics.RegisterDBPool("auth", db.Pool())
 
 	redisClient := redis.NewRedisClient(&a.cfg.Redis)
 	defer redisClient.Close()

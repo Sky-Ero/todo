@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"time"
 
+	"todo-service/internal/platform/metrics"
 	"todo-service/internal/platform/nats"
 	"todo-service/internal/tasks"
 
@@ -25,22 +27,22 @@ func NewNotifier(logger *slog.Logger, js *nats.JetStream) *Notifier {
 }
 
 func (n *Notifier) callback(msg jetstream.Msg) {
-	if msg.Subject() == tasks.EventTaskDeadlineApproaching.String() {
-		taskMsg := tasks.TaskEvent{}
-		if err := json.Unmarshal(msg.Data(), &taskMsg); err != nil {
-			n.logger.Error("Failed to unmarshal task message", slog.String("error", err.Error()))
-			return
-		}
-		n.logger.Info("ATTENTION! Deadline is approaching! Task: ", slog.String("task_id", taskMsg.ID.String()))
+	var event tasks.TaskEvent
+	if err := json.Unmarshal(msg.Data(), &event); err != nil {
+		n.logger.Error("Failed to unmarshal task message", slog.String("error", err.Error()))
+		metrics.NATSConsumed(err)
+		return
 	}
-	if msg.Subject() == tasks.EventTaskStatusChanged.String() {
-		taskMsg := tasks.TaskEvent{}
-		if err := json.Unmarshal(msg.Data(), &taskMsg); err != nil {
-			n.logger.Error("Failed to unmarshal task message", slog.String("error", err.Error()))
-			return
-		}
-		n.logger.Info("User " + taskMsg.UserID.String() + " has changed status of task " + taskMsg.ID.String() + " to " + taskMsg.Payload.Status)
+
+	switch msg.Subject() {
+	case tasks.EventTaskDeadlineApproaching.String():
+		n.logger.Info("ATTENTION! Deadline is approaching! Task: ", slog.String("task_id", event.ID.String()))
+	case tasks.EventTaskStatusChanged.String():
+		n.logger.Info("User " + event.UserID.String() + " has changed status of task " + event.ID.String() + " to " + event.Payload.Status)
 	}
+
+	metrics.NATSConsumed(nil)
+	metrics.NATSProcessingLag(time.Since(event.Timestamp))
 	msg.Ack()
 }
 

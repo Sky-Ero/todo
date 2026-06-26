@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"todo-service/internal/platform/metrics"
+
 	"github.com/google/uuid"
 )
 
@@ -65,10 +67,14 @@ func (w *DeadlineWatcher) Start(ctx context.Context) error {
 }
 
 func (w *DeadlineWatcher) checkDeadlines(ctx context.Context) error {
+	start := time.Now()
+	defer func() { metrics.WatcherTick(time.Since(start)) }()
+
 	dueTasks, err := w.repo.GetActiveTasksWithinDeadline(ctx, w.clock(), w.cfg.DeadlineWithin)
 	if err != nil {
 		return err
 	}
+	metrics.WatcherTasksProcessed(len(dueTasks))
 
 	// Mark only the tasks whose event actually went out: a single publish
 	// failure must not block the rest of the batch, nor mark a task notified
@@ -89,7 +95,9 @@ func (w *DeadlineWatcher) checkDeadlines(ctx context.Context) error {
 				Deadline:    task.Deadline,
 			},
 		}
-		if err := w.eventPub.Publish(ctx, event); err != nil {
+		err := w.eventPub.Publish(ctx, event)
+		metrics.WatcherEventPublished(err)
+		if err != nil {
 			w.logger.Error("failed to publish deadline event", "task_id", task.ID, "error", err)
 			continue
 		}
