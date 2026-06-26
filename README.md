@@ -35,7 +35,7 @@ make up                           # = cd deployment && docker compose up -d
 
 Миграции применяются автоматически при старте (сервисы ждут завершения мигратора). Вручную - `make migrate service=auth` / `make migrate service=tasks`.
 
-API доступно через gateway на `http://localhost`. Юнит-тесты - `make test`, интеграционные на testcontainers (поднимают Postgres/Mongo/Redis в Docker) - `make test-integration`.
+API доступно через gateway на `http://localhost`. Метрики и логи - в Grafana на `http://localhost:3000` (анонимный вход, дашборд заводится сам): на дашборде RED-графики и панель логов, рядом - Explore по Loki. Сырые метрики - Prometheus на `http://localhost:9090`. Юнит-тесты - `make test`, интеграционные на testcontainers (поднимают Postgres/Mongo/Redis в Docker) - `make test-integration`.
 
 ## Переменные окружения
 
@@ -97,11 +97,15 @@ curl -X POST localhost/api/tasks -H "Authorization: Bearer $TOKEN" -d '{"title":
 **404 vs 403.** На чужие задачи и заметки я отдаю `404`, а не `403` - чтобы не подтверждать существование чужих ресурсов. `403` остаётся для ролевого доступа:
 не-админ на `/api/auth/users/{id}` получает именно `403`, потому что эндпоинт существует, а прав не хватает.
 
+**Метрики.** Каждый сервис отдаёт `/metrics` в формате Prometheus, тот их скрейпит по pull-модели. На HTTP висит middleware с RED-метриками (rate/errors/duration по сервису, методу и chi-роуту - именно паттерну `/tasks/{id}`, а не конкретному id, чтобы не плодить кардинальность), на gRPC `ValidateToken` - аналогичный интерсептор. Отдельно считаю попадания и промахи кеша - hit ratio видно на дашборде. Grafana с датасорсами и дашбордом заводится из файлов в репозитории, так что после `make up` всё уже на месте.
+
+**Логи.** Сервисы в Docker пишут структурный JSON (slog), Promtail тейлит их по docker-сокету и шлёт в Loki. В Grafana логи лежат рядом с метриками: на дашборде это таблица с фиксированными колонками (`time`, `service`, `level`, `status`, `method`, `path`, `msg`, `error`) и дропдауном по сервису - `| json` раскладывает строку на поля прямо в колонки. Для свободного поиска рядом Explore с LogQL: например, `500`-е по конкретному сервису ловятся, не вылезая из браузера.
+
 **Graceful shutdown.** Сигнал ловится в `main` (`signal.NotifyContext`), дальше `run.Group` гоняет компоненты (HTTP, gRPC, воркеры) на одном контексте: первый завершившийся гасит остальных. HTTP дренажится с таймаутом, gRPC - через `GracefulStop`, пулы закрываются после. Повторный сигнал завершает процесс немедленно.
 
 ## Стек
 
-chi (роутер), pgx (Postgres), mongo-driver, go-redis, nats.go/jetstream, golang-jwt, caarlos0/env (конфиг), goose (миграции), bcrypt (пароли), uber/mock (моки в тестах), traefik (gateway).
+chi (роутер), pgx (Postgres), mongo-driver, go-redis, nats.go/jetstream, golang-jwt, caarlos0/env (конфиг), goose (миграции), bcrypt (пароли), prometheus/client_golang + Grafana (метрики), Loki + Promtail (логи), uber/mock (моки в тестах), traefik (gateway).
 
 ## Что не успел / что бы улучшил
 

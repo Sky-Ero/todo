@@ -12,6 +12,7 @@ import (
 	"todo-service/internal/platform/health"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/metrics"
 	"todo-service/internal/platform/nats"
 	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/mongo"
@@ -104,9 +105,11 @@ func (a *App) runApp(ctx context.Context, log *slog.Logger) error {
 	})
 
 	r := chi.NewRouter()
+	r.Use(metrics.HTTPMiddleware("tasks"))
 	r.Use(httpx.Logging(log))
 	r.Get("/healthz", readyHandler.Healthz)
 	r.Get("/readyz", readyHandler.Readyz)
+	r.Handle("/metrics", metrics.Handler())
 	r.Group(func(r chi.Router) {
 		r.Use(auth.Verify(auth.NewGRPCTokenVerifier(authClient)))
 
@@ -150,9 +153,11 @@ func (a *App) runDeadlineWatcher(ctx context.Context, log *slog.Logger) error {
 	})
 
 	r := chi.NewRouter()
+	r.Use(metrics.HTTPMiddleware("tasks-watcher"))
 	r.Use(httpx.Logging(log))
 	r.Get("/healthz", readyHandler.Healthz)
 	r.Get("/readyz", readyHandler.Readyz)
+	r.Handle("/metrics", metrics.Handler())
 
 	dw := tasks.NewDeadlineWatcher(taskRepository, taskEventPublisher, a.cfg.DeadlineWatchers, time.Now, log)
 

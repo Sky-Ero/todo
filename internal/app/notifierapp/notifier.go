@@ -7,6 +7,7 @@ import (
 	"todo-service/internal/platform/health"
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/metrics"
 	"todo-service/internal/platform/nats"
 	"todo-service/internal/platform/run"
 
@@ -35,9 +36,11 @@ func (app *App) Run(ctx context.Context) error {
 	})
 
 	r := chi.NewRouter()
+	r.Use(metrics.HTTPMiddleware("notifier"))
 	r.Use(httpx.Logging(log))
 	r.Get("/healthz", readyHandler.Healthz)
 	r.Get("/readyz", readyHandler.Readyz)
+	r.Handle("/metrics", metrics.Handler())
 
 	var g run.Group
 	g.Add("http", func(ctx context.Context) error {

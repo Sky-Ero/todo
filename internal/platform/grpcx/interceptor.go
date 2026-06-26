@@ -32,10 +32,6 @@ func ServerLoggingInterceptor(log *slog.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
-func ServerOptionWithLogger(logger *slog.Logger) grpc.ServerOption {
-	return grpc.ChainUnaryInterceptor(ServerLoggingInterceptor(logger))
-}
-
 func ClientLoggingInterceptor(logger *slog.Logger) grpc.UnaryClientInterceptor {
 	return func(ctx context.Context, method string, req, reply interface{}, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
 		start := time.Now()

@@ -25,6 +25,11 @@ test:
 test-integration:
 	go test -tags=integration ./...
 
+dashboard-pull:
+	curl -sf localhost:3000/api/dashboards/uid/todo-services \
+		| jq '.dashboard | .id = null | .version = 1' \
+		> deployment/observability/grafana/dashboards/todo.json
+
 generate:
 	go generate ./...
 

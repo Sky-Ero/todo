@@ -83,6 +83,7 @@ services:
       - ../.env.local
     environment:
       - SERVICE_NAME=auth
+      - LOG_FORMAT=json
       - POSTGRES_DSN=postgres://auth_user:auth_pass@postgres:5432/auth_db?sslmode=disable
     depends_on:
       postgres:
@@ -107,6 +108,8 @@ services:
       - MIGRATE_DIRECTION=${MIGRATE_DIRECTION:-up}
       - POSTGRES_DSN=postgres://auth_user:auth_pass@postgres:5432/auth_db?sslmode=disable
     command: [ "--service", "auth" ]
+    volumes:
+      - ../:/migrator
     depends_on:
       postgres:
         condition: service_healthy
@@ -132,6 +135,7 @@ services:
       - ../.env.local
     environment:
       SERVICE_NAME: tasks
+      LOG_FORMAT: json
       POSTGRES_DSN: "postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable"
     depends_on:
       postgres:
@@ -165,6 +169,7 @@ services:
       - ../.env.local
     environment:
       SERVICE_NAME: tasks
+      LOG_FORMAT: json
       POSTGRES_DSN: "postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable"
       MODE: "DEADLINE_WATCHER"
     depends_on:
@@ -190,6 +195,8 @@ services:
       - MIGRATE_DIRECTION=${MIGRATE_DIRECTION:-up}
       - POSTGRES_DSN=postgres://tasks_user:tasks_pass@postgres:5432/tasks_db?sslmode=disable
     command: [ "--service", "tasks" ]
+    volumes:
+      - ../:/migrator
     depends_on:
       postgres:
         condition: service_healthy
@@ -206,6 +213,7 @@ services:
       - /app/tmp
     environment:
       SERVICE_NAME: notifier
+      LOG_FORMAT: json
     ports:
       - "9082:8080"
     depends_on:
@@ -218,7 +226,58 @@ services:
       interval: 10s
       timeout: 10s
       retries: 3
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: todo_prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+
+  loki:
+    image: grafana/loki:3.3.0
+    container_name: todo_loki
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - lokidata:/loki
+
+  promtail:
+    image: grafana/promtail:3.3.0
+    container_name: todo_promtail
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./observability/promtail.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.5.0
+    container_name: todo_grafana
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
 volumes:
   pgdata:
   mongodata:
   natsdata:
+  promdata:
+  grafanadata:
+  lokidata:

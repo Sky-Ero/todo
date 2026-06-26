@@ -11,6 +11,7 @@ import (
 	"todo-service/internal/platform/httpx"
 	"todo-service/internal/platform/jwt"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/metrics"
 	"todo-service/internal/platform/redis"
 	"todo-service/internal/platform/repository/postgres"
 	"todo-service/internal/platform/run"
@@ -56,9 +57,11 @@ func (a *App) Run(ctx context.Context) error {
 	authHandler := auth.NewHandler(authService, profileService)
 
 	r := chi.NewRouter()
+	r.Use(metrics.HTTPMiddleware("auth"))
 	r.Use(httpx.Logging(log))
 	r.Get("/healthz", readyHandler.Healthz)
 	r.Get("/readyz", readyHandler.Readyz)
+	r.Handle("/metrics", metrics.Handler())
 	r.Post("/auth/register", authHandler.Register)
 	r.Post("/auth/login", authHandler.Login)
 	r.Post("/auth/refresh", authHandler.Refresh)
@@ -77,7 +80,10 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to listen on gRPC port: %w", err)
 	}
-	gRPCServer := grpc.NewServer(grpcx.ServerOptionWithLogger(log))
+	gRPCServer := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		grpcx.ServerLoggingInterceptor(log),
+		metrics.GRPCUnaryInterceptor("auth"),
+	))
 	auth.RegisterGRPCServer(gRPCServer, authService)
 
 	var g run.Group

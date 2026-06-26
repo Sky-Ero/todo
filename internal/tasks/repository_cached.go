@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 	"todo-service/internal/platform/logger"
+	"todo-service/internal/platform/metrics"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -66,6 +67,7 @@ func (r *cachedTaskRepository) GetByID(ctx context.Context, id int64) (Task, err
 	if err == nil {
 		err = json.Unmarshal(bytes, &task)
 		if err == nil {
+			metrics.CacheHit("task")
 			return task, nil
 		}
 		logger.Warn(ctx, "failed to unmarshal task from cache", "task_id", id, "error", err)
@@ -74,6 +76,7 @@ func (r *cachedTaskRepository) GetByID(ctx context.Context, id int64) (Task, err
 		return Task{}, err
 	}
 	if err != nil && errors.Is(err, redis.Nil) {
+		metrics.CacheMiss("task")
 		logger.Debug(ctx, "cache miss for task", "task_id", id)
 	}
 
@@ -113,6 +116,7 @@ func (r *cachedTaskRepository) List(ctx context.Context, f TaskFilter, p Page) (
 	if err == nil {
 		err = json.Unmarshal(bytes, &cached)
 		if err == nil {
+			metrics.CacheHit("list")
 			return cached.Items, cached.Total, nil
 		}
 		logger.Warn(ctx, "failed to unmarshal task list from cache", "user_id", f.UserID, "error", err)
@@ -121,6 +125,7 @@ func (r *cachedTaskRepository) List(ctx context.Context, f TaskFilter, p Page) (
 		return nil, 0, err
 	}
 	if err != nil && errors.Is(err, redis.Nil) {
+		metrics.CacheMiss("list")
 		logger.Debug(ctx, "cache miss for task list", "user_id", f.UserID, "filter", f, "page", p)
 	}
 
