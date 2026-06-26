@@ -48,7 +48,8 @@ func (a *App) Run(ctx context.Context) error {
 	hasher := auth.NewBcryptHasher(10) // TODO move cost to config
 	tokenSigner := jwt.NewHS256Signer(a.cfg.JWT.Secret, a.cfg.JWT.Expiration)
 	authService := auth.NewService(repo, repo, hasher, tokenSigner, tokenSigner)
-	profileService := auth.NewProfileService(repo, redisClient.RDB(), a.cfg.Cache.TTL)
+	cachedProfileRepo := auth.NewCachedProfileRepository(repo, redisClient.RDB(), a.cfg.Cache.TTL)
+	profileService := auth.NewProfileService(cachedProfileRepo)
 
 	readyHandler := httpx.New(map[string]health.Pinger{
 		"postgres": db,
