@@ -21,8 +21,8 @@ runtime:
   scripts:
     - type: before-request
       code: |-
-        const now = Date.Now()
-        const dateWithinHour = Date.parse(now + (1*60*60*1000))
+        const now = Date.now(); 
+        const dateWithinHour = new Date(now + (1 * 60 * 60 * 1000)); 
 
         bru.setVar("closeDeadline", dateWithinHour.toISOString());
     - type: after-response
