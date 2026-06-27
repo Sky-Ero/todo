@@ -1,5 +1,16 @@
 # ToDo
 
+<!--toc:start-->
+- [ToDo](#todo)
+  - [Архитектура](#архитектура)
+  - [Запуск](#запуск)
+  - [Переменные окружения](#переменные-окружения)
+  - [API](#api)
+  - [Решения и обоснования](#решения-и-обоснования)
+  - [Стек](#стек)
+  - [Что не успел / что бы улучшил](#что-не-успел-что-бы-улучшил)
+<!--toc:end-->
+
 Учебный ToDo-сервис: регистрация, задачи с заметками, разделение на `auth` и `tasks` и отдельный `notifier` поверх событий. Хранилища - Postgres, MongoDB и Redis, брокер - NATS JetStream. Всё поднимается одной командой.
 
 Проект собирался по этапам: сначала монолит, потом распил на два сервиса за gateway, затем консьюмер уведомлений и воркер дедлайнов. Сейчас в репозитории финальное состояние - все три этапа.
@@ -15,8 +26,8 @@
                   │ auth │◀────│ tasks │   tasks валидирует токен у auth по gRPC
                   └──┬───┘gRPC  └──┬────┘
                      │             │ публикует события
-               Postgres       Postgres + Mongo + Redis ──▶ NATS ──▶ notifier
-               (auth_db)         (tasks_db / notes)              (+ watcher дедлайнов)
+               Postgres       Postgres + Mongo + Redis ──▶ NATS ──┬─▶ notifier (логи)
+               (auth_db)         (tasks_db / notes)   (+ watcher)  └─▶ telegram (бот + TG-пуши)
 ```
 
 - **auth** - учётные данные и токены, своя БД `auth_db`. Отдаёт HTTP (register/
@@ -24,12 +35,15 @@
 - **tasks** - задачи (Postgres `tasks_db`) и заметки (Mongo). Один бинарь, два
   режима через `MODE`: HTTP API (`APP`) и воркер дедлайнов (`DEADLINE_WATCHER`).
 - **notifier** - слушает события задач из NATS и пишет уведомления в лог.
+- **telegram** - бот (long polling) и второй консьюмер тех же событий: по deep-link
+  `t.me/<bot>?start=<token>` привязывает аккаунт к чату и шлёт туда напоминания о
+  дедлайнах. Своя БД `telegram_db`, токен пользователя валидирует у auth по gRPC.
 - **traefik** - единая точка входа, маршрутизирует по префиксу и срезает `/api`.
 
 ## Запуск
 
 ```bash
-cp .env.example .env.local        # и поменяйте JWT_SECRET
+cp .env.example .env.local        # поменяйте JWT_SECRET и впишите TELEGRAM_BOT_TOKEN/USERNAME от @BotFather
 make up                           # = cd deployment && docker compose up -d
 ```
 
@@ -51,6 +65,8 @@ API доступно через gateway на `http://localhost`. Метрики 
 | `AUTH_ENDPOINT` | gRPC-адрес auth для tasks |
 | `MODE` | режим tasks: `APP` или `DEADLINE_WATCHER` |
 | `DEADLINE_WATCHER_*` | окно дедлайна и интервал проверки |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` | токен бота от @BotFather и его username для ссылки |
+| `LINK_TOKEN_TTL` | время жизни одноразового токена привязки |
 | `LOG_LEVEL` / `LOG_FORMAT` | уровень и формат логов |
 
 ## API
@@ -73,6 +89,7 @@ API доступно через gateway на `http://localhost`. Метрики 
 | POST | `/api/tasks/{id}/notes` | по токену |
 | GET | `/api/tasks/{id}/notes` | по токену |
 | DELETE | `/api/notes/{noteId}` | по токену |
+| POST | `/api/telegram/link` | по токену (возвращает deep-link привязки) |
 
 У каждого сервиса свои `/healthz` (liveness) и `/readyz` (readiness, пингует зависимости и отдаёт `503` с тем, что отвалилось).
 
@@ -101,11 +118,13 @@ curl -X POST localhost/api/tasks -H "Authorization: Bearer $TOKEN" -d '{"title":
 
 **Логи.** Сервисы в Docker пишут структурный JSON (slog), Promtail тейлит их по docker-сокету и шлёт в Loki. В Grafana логи лежат рядом с метриками: на дашборде это таблица с фиксированными колонками (`time`, `service`, `level`, `status`, `method`, `path`, `msg`, `error`) и дропдауном по сервису - `| json` раскладывает строку на поля прямо в колонки. Для свободного поиска рядом Explore с LogQL: например, `500`-е по конкретному сервису ловятся, не вылезая из браузера.
 
+**Telegram-бот.** Привязка аккаунта к чату идёт через deep linking: на `POST /api/telegram/link` сервис минтит одноразовый токен (рандом, TTL в Redis, гасится атомарно через `GETDEL`) и отдаёт ссылку `t.me/<bot>?start=<token>`. Юзер открывает её, бот получает `/start <token>`, обменивает токен на `user_id` и сохраняет связку `user_id ↔ chat_id` в своей `telegram_db`. Дальше тот же сервис вторым консьюмером (свой durable рядом с notifier - fan-out по стриму) слушает события задач и шлёт напоминания в привязанный чат. Сделал отдельным сервисом, а не частью notifier, чтобы не смешивать «логировать» и «доставлять в TG» и заодно показать fan-out. Кеш привязок сознательно не делал: это редкий point-lookup по PK, декоратор тут не окупается (репа за интерфейсом - вставится позже, если станет горячо).
+
 **Graceful shutdown.** Сигнал ловится в `main` (`signal.NotifyContext`), дальше `run.Group` гоняет компоненты (HTTP, gRPC, воркеры) на одном контексте: первый завершившийся гасит остальных. HTTP дренажится с таймаутом, gRPC - через `GracefulStop`, пулы закрываются после. Повторный сигнал завершает процесс немедленно.
 
 ## Стек
 
-chi (роутер), pgx (Postgres), mongo-driver, go-redis, nats.go/jetstream, golang-jwt, caarlos0/env (конфиг), goose (миграции), bcrypt (пароли), prometheus/client_golang + Grafana (метрики), Loki + Promtail (логи), uber/mock (моки в тестах), traefik (gateway).
+chi (роутер), pgx (Postgres), mongo-driver, go-redis, nats.go/jetstream, golang-jwt, caarlos0/env (конфиг), goose (миграции), bcrypt (пароли), prometheus/client_golang + Grafana (метрики), Loki + Promtail (логи), go-telegram/bot (TG-бот), uber/mock (моки в тестах), traefik (gateway).
 
 ## Что не успел / что бы улучшил
 

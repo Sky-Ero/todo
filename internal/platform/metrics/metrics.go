@@ -91,6 +91,14 @@ var (
 			Buckets: prometheus.DefBuckets,
 		},
 	)
+
+	telegramSent = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "telegram_messages_sent_total",
+			Help: "Telegram notifications sent by result (ok/error).",
+		},
+		[]string{"result"},
+	)
 )
 
 func Handler() http.Handler { return promhttp.Handler() }
@@ -134,6 +142,8 @@ func WatcherEventPublished(err error) {
 
 func NATSConsumed(err error)            { natsConsumed.WithLabelValues(result(err)).Inc() }
 func NATSProcessingLag(d time.Duration) { natsProcessingLag.Observe(d.Seconds()) }
+
+func TelegramSent(err error) { telegramSent.WithLabelValues(result(err)).Inc() }
 
 func result(err error) string {
 	if err != nil {

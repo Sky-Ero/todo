@@ -8,9 +8,9 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres_password
       POSTGRES_DB: todo_db
-      POSTGRES_MULTIPLE_DATABASES: auth_db,tasks_db
-      POSTGRES_MULTIPLE_USERS: auth_user,tasks_user
-      POSTGRES_MULTIPLE_PASSWORDS: auth_pass,tasks_pass
+      POSTGRES_MULTIPLE_DATABASES: auth_db,tasks_db,telegram_db
+      POSTGRES_MULTIPLE_USERS: auth_user,tasks_user,telegram_user
+      POSTGRES_MULTIPLE_PASSWORDS: auth_pass,tasks_pass,telegram_pass
     ports:
       - "5432:5432"
     volumes:
@@ -226,6 +226,62 @@ services:
       interval: 10s
       timeout: 10s
       retries: 3
+
+  telegram:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    container_name: todo_telegram
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.telegram.rule=Host(`localhost`) && PathPrefix(`/api/telegram`)"
+      - "traefik.http.routers.telegram.entrypoints=web"
+      - "traefik.http.routers.telegram.middlewares=strip-api@file"
+      - "traefik.http.services.telegram.loadbalancer.server.port=8080"
+    volumes:
+      - ../:/app
+      - /app/tmp
+    env_file:
+      - ../.env.local
+    environment:
+      SERVICE_NAME: telegram
+      LOG_FORMAT: json
+      POSTGRES_DSN: "postgres://telegram_user:telegram_pass@postgres:5432/telegram_db?sslmode=disable"
+    ports:
+      - "9083:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      nats:
+        condition: service_started
+      auth:
+        condition: service_healthy
+      migrator-telegram:
+        condition: service_completed_successfully
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1
+      interval: 10s
+      timeout: 1s
+      retries: 30
+
+  migrator-telegram:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: migrate
+    container_name: todo_migrate_telegram
+    environment:
+      - MIGRATE_DIRECTION=${MIGRATE_DIRECTION:-up}
+      - POSTGRES_DSN=postgres://telegram_user:telegram_pass@postgres:5432/telegram_db?sslmode=disable
+    command: [ "--service", "telegram" ]
+    volumes:
+      - ../:/migrator
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   prometheus:
     image: prom/prometheus:v3.1.0

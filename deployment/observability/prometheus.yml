@@ -9,3 +9,4 @@ scrape_configs:
           - tasks:8080
           - tasks-deadline-watcher:8080
           - notifier:8080
+          - telegram:8080

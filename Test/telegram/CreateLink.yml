@@ -1,0 +1,27 @@
+info:
+  name: CreateLink
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{host}}/telegram/link"
+  body:
+    type: json
+    data: ""
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data.url) {
+            bru.setVar("telegramLink", data.url);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

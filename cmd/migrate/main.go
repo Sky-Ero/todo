@@ -24,6 +24,8 @@ func main() {
 		fs = migrations.AuthFS
 	case "tasks":
 		fs = migrations.TasksFS
+	case "telegram":
+		fs = migrations.TelegramFS
 	default:
 		log.Fatalf("Unknown service name: %s", *serviceName)
 	}
